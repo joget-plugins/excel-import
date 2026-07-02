@@ -29,6 +29,35 @@
                 ]
             },
             {
+                "name": "skipInvalidRows",
+                "label": "@@ExcelImport.skipInvalidRows@@",
+                "description": "@@ExcelImport.skipInvalidRowsDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
+                "name": "errorReportDownload",
+                "label": "@@ExcelImport.errorReportDownload@@",
+                "description": "@@ExcelImport.errorReportDownloadDesc@@",
+                "type": "checkbox",
+                "value": "true",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ],
+                "control_field": "skipInvalidRows",
+                "control_value": "true",
+                "control_use_regex": "false"
+            },
+            {
                 "name": "columns",
                 "label": "@@ExcelImport.columns@@",
                 "description": "@@ExcelImport.columnsDesc@@",
@@ -415,6 +444,24 @@
                 "label": "@@ExcelImport.msg.rendering@@",
                 "type": "textfield",
                 "value": "@@ExcelImport.info.rendering@@"
+            },
+            {
+                "name": "msgWillImport",
+                "label": "@@ExcelImport.msg.willImport@@",
+                "type": "textfield",
+                "value": "@@ExcelImport.info.willImport@@"
+            },
+            {
+                "name": "msgReportButton",
+                "label": "@@ExcelImport.msg.reportButton@@",
+                "type": "textfield",
+                "value": "@@ExcelImport.report.button@@"
+            },
+            {
+                "name": "msgReportReason",
+                "label": "@@ExcelImport.msg.reportReason@@",
+                "type": "textfield",
+                "value": "@@ExcelImport.report.reason@@"
             }
         ]
     }

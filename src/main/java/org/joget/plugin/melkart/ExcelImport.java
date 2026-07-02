@@ -242,6 +242,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             cfg.put("maxFileSizeMB", parseDouble(getPropertyString("maxFileSizeMB"), 5));
             cfg.put("previewHeight", defaultStr(getPropertyString("previewHeight"), "400"));
             cfg.put("showPreview", !"true".equalsIgnoreCase(getPropertyString("hidePreview")));
+            // Skip-invalid mode: import valid rows and report the rejected ones instead of blocking.
+            cfg.put("skipInvalid", isSkipInvalid());
+            cfg.put("errorReport", "true".equalsIgnoreCase(getPropertyStringOrDefault("errorReportDownload", "true")));
 
             // Localised messages shared with the client (overridable per element).
             JSONObject messages = new JSONObject();
@@ -257,6 +260,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             messages.put("rowsValid", customMsg("msgRowsValid", "ExcelImport.info.rowsValid"));
             messages.put("parsing", customMsg("msgParsing", "ExcelImport.info.parsing"));
             messages.put("rendering", customMsg("msgRendering", "ExcelImport.info.rendering"));
+            messages.put("willImport", customMsg("msgWillImport", "ExcelImport.info.willImport"));
+            messages.put("reportButton", customMsg("msgReportButton", "ExcelImport.report.button"));
+            messages.put("reportReason", customMsg("msgReportReason", "ExcelImport.report.reason"));
             cfg.put("messages", messages);
         } catch (Exception e) {
             LogUtil.error(getClassName(), e, "Error building client config");
@@ -283,7 +289,16 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
 
         try {
             JSONArray arr = new JSONArray(value);
+            // In skip-invalid mode, only the valid rows are stored; the invalid ones are dropped
+            // here (they are reported to the user in the browser, optionally as a downloadable
+            // report). Computed identically to the server-side validation checks.
+            Set<Integer> skip = isSkipInvalid()
+                    ? computeInvalidRowIndexes(arr, columns, caseSensitive, formData)
+                    : new HashSet<Integer>();
             for (int i = 0; i < arr.length(); i++) {
+                if (skip.contains(i)) {
+                    continue;
+                }
                 JSONObject obj = arr.getJSONObject(i);
                 FormRow row = new FormRow();
                 for (Map<String, String> col : columns) {
@@ -412,6 +427,21 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 formData.addFormError(fieldId, invalidMsg);
                 return false;
             }
+        }
+
+        // Skip-invalid mode: the structural checks above (valid JSON, present headers) still block,
+        // but per-row failures below no longer block the submission -- those rows are simply dropped
+        // in formatData(). The only remaining block is a "required" import that ends up with no valid
+        // row at all.
+        if (isSkipInvalid()) {
+            if (required) {
+                Set<Integer> skip = computeInvalidRowIndexes(arr, columns, caseSensitive, formData);
+                if (arr.length() - skip.size() <= 0) {
+                    formData.addFormError(fieldId, customMsg("msgRequired", "ExcelImport.err.required"));
+                    return false;
+                }
+            }
+            return true;
         }
 
         // 2. Required cells across the flagged columns.
@@ -546,6 +576,86 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         }
     }
 
+    /**
+     * Computes the 0-based indexes of rows that fail a per-row check and must therefore be skipped
+     * in skip-invalid mode: an empty required cell, a failed per-column value rule, an in-file
+     * duplicate (the first occurrence is kept, later ones are skipped), and -- when the option is
+     * enabled -- a row whose unique key already exists in the target table.
+     *
+     * <p>Mirrors the browser-side reporting in {@code excel-import-lib.js}; existing-duplicate
+     * detection is additionally applied here because the browser cannot query the table (so those
+     * rows are dropped server-side and do not appear in the browser report).</p>
+     */
+    protected Set<Integer> computeInvalidRowIndexes(JSONArray arr,
+            List<Map<String, String>> columns, boolean caseSensitive, FormData formData) {
+        Set<Integer> invalid = new HashSet<Integer>();
+
+        // Empty required cells.
+        for (Map<String, String> col : columns) {
+            if (!"true".equalsIgnoreCase(col.get("required"))) {
+                continue;
+            }
+            String header = col.get("excelHeader");
+            for (int i = 0; i < arr.length(); i++) {
+                String cell = coerce(getCell(arr.optJSONObject(i), header, caseSensitive), col);
+                if (cell == null || cell.trim().isEmpty()) {
+                    invalid.add(i);
+                }
+            }
+        }
+
+        // Per-column value rules (only on non-empty cells).
+        for (Map<String, String> col : columns) {
+            if (!hasCellRules(col)) {
+                continue;
+            }
+            String header = col.get("excelHeader");
+            for (int i = 0; i < arr.length(); i++) {
+                String cell = coerce(getCell(arr.optJSONObject(i), header, caseSensitive), col);
+                if (cell == null || cell.trim().isEmpty()) {
+                    continue;
+                }
+                if (validateCell(cell, col, caseSensitive) != null) {
+                    invalid.add(i);
+                }
+            }
+        }
+
+        // In-file duplicate key: keep the first occurrence, skip the later ones.
+        List<Map<String, String>> uniqueCols = new ArrayList<Map<String, String>>();
+        for (Map<String, String> col : columns) {
+            if ("true".equalsIgnoreCase(col.get("uniqueKey"))) {
+                uniqueCols.add(col);
+            }
+        }
+        if (!uniqueCols.isEmpty()) {
+            Set<String> seen = new HashSet<String>();
+            for (int i = 0; i < arr.length(); i++) {
+                String key = compositeKey(arr.optJSONObject(i), uniqueCols, caseSensitive);
+                if (!seen.add(key)) {
+                    invalid.add(i);
+                }
+            }
+
+            // Rows whose unique key already exists in the target table (optional check). A null
+            // result means the lookup errored; be lenient and skip nothing extra rather than block.
+            if ("true".equalsIgnoreCase(getPropertyString("checkExistingDuplicates"))) {
+                List<String> existingDupRows = findExistingDuplicates(arr, columns, caseSensitive, formData);
+                if (existingDupRows != null) {
+                    for (String r : existingDupRows) {
+                        try {
+                            invalid.add(Integer.parseInt(r) - 1);
+                        } catch (NumberFormatException ignore) {
+                            /* not a row number: skip */
+                        }
+                    }
+                }
+            }
+        }
+
+        return invalid;
+    }
+
     @Override
     public FormData formatDataForValidation(FormData formData) {
         return formData;
@@ -593,6 +703,14 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
      */
     protected boolean isParentStoreDisabled() {
         return "true".equalsIgnoreCase(getPropertyString("disableParentStore"));
+    }
+
+    /**
+     * @return {@code true} when invalid rows are dropped and only the valid ones imported (a
+     *         partial import), instead of blocking the whole submission on any per-row error.
+     */
+    protected boolean isSkipInvalid() {
+        return "true".equalsIgnoreCase(getPropertyString("skipInvalidRows"));
     }
 
     /** @return the configured parent (foreign-key) column, or {@code null} when no link is configured. */

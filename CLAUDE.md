@@ -28,8 +28,9 @@ Three Java classes in `org.joget.plugin.melkart` plus front-end assets under
 `FormBinder` are **sibling types** — one class cannot be both.
 
 - **`ExcelImport`** (element, ~1000 lines) — holds **all** configuration, renders the widget,
-  builds the client config JSON (`buildClientConfig`), exposes parsed rows via `formatData()`,
-  and mirrors the browser validation server-side in `selfValidate()`. Also contains the shared
+  builds the client config JSON (`buildClientConfig`), exposes parsed rows via `formatData()`
+  (filtered to the valid rows in skip-invalid mode via `computeInvalidRowIndexes`), and mirrors
+  the browser validation server-side in `selfValidate()`. Also contains the shared
   coercion logic (`coerce`/`coerceNumber`/`coerceDate`/`coerceBoolean`) that must stay
   behaviorally identical to the JS in `excel-import-lib.js`.
 - **`ExcelImportBinder`** (real `FormBinder`) — `store()`/`load()` persist and reload the child
@@ -52,6 +53,14 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
   per-cell logic (`validateValue` in JS ↔ `ExcelImport.validateCell`) and its number/date parsing
   must stay behaviorally identical — note the regex uses partial-match semantics (`RegExp.test`
   ↔ `Matcher.find()`). Change one side → change the other, or the browser and server disagree.
+- **Skip-invalid mode is also two-sided.** When `skipInvalidRows` is on, per-row failures stop
+  blocking: the browser reports the rejected rows (and offers an `.xlsx` report), while the server
+  drops them in `formatData()`. The skip set is computed identically on both sides — the per-row
+  reason loops in `excel-import-lib.js` `process()` ↔ `ExcelImport.computeInvalidRowIndexes()` —
+  so keep them in lock-step too. In-file duplicates keep the **first** occurrence (skip later
+  ones); existing-duplicate detection is **server-only** (needs a table query) so it never appears
+  in the browser report. `selfValidate()` in skip mode still hard-blocks structural errors (bad
+  JSON, missing header column) and a `required` import that yields zero valid rows.
 - **Binder instance caching.** Joget keys the `formatData()` row set by the exact binder
   instance returned from `getStoreBinder()`, then looks it up again to call `store()`. The
   element must return a **cached** binder instance, not a fresh one each call.

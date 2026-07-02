@@ -27,6 +27,10 @@
             </div>
             <div class="excel-import-error" style="display:none"></div>
             <div class="excel-import-summary" style="display:none"></div>
+            <#-- Skip-invalid mode: offers a downloadable .xlsx report of the rejected rows. -->
+            <div class="excel-import-report" style="display:none">
+                <button type="button" class="ei-report-btn"></button>
+            </div>
         </div>
         <#-- Preview lives outside the widget so it always spans the full form width,
              independent of the field column width. Rendered only when not hidden. -->

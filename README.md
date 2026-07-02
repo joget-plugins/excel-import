@@ -55,6 +55,11 @@ anything is written.
   which blocks the submission.
 - **Existing-duplicate check** — optionally reject rows whose unique key already exists in the
   target table.
+- **Skip-invalid mode** — instead of all-or-nothing, optionally import only the valid rows and skip
+  the invalid ones (empty required cells, failed value rules, in-file duplicates and existing
+  duplicates). Only structural errors (an unreadable file or a missing mapped column) still block.
+  The rejected rows are shown as a non-blocking warning and, when enabled, can be exported as a
+  downloadable `.xlsx` report (original columns plus a *Reason* column).
 - **Flexible storage target** — store into the current form, a different form, or a raw table.
 - **Parent linking** — write a foreign-key value (supports hash variables) into each row so the
   imported rows belong to the host submission.
@@ -186,6 +191,8 @@ Properties are grouped into four tabs.
 | **ID** | Element ID. Must match `^[a-zA-Z0-9_]+$`. |
 | **Label** | Optional label shown above the widget. |
 | **Required import** | Blocks submission if no valid file has been imported. |
+| **Skip invalid rows** | Import only the valid rows and skip the invalid ones instead of blocking the whole submission on any per-row error. Structural errors (unreadable file, missing mapped column) still block. With **Required import** on, the submission is blocked only if *no* valid row remains. |
+| **Offer a rejected-rows report** | Only used with **Skip invalid rows** (*on by default*). Shows a button to download an `.xlsx` report of the skipped rows with a *Reason* per row. Existing-duplicate rows are skipped server-side and are not listed in the browser report. |
 | **Columns / Mapping** | Grid mapping each Excel header to a target field. Columns: *Excel header*, *Field ID (target)*, *Type*, *Required*, *Unique key*, *Default value*, *Date format*, *Pattern (regex)*, *Minimum*, *Maximum*, *Allowed values*, *Hide from preview*. Blank field ID = preview-only (not stored). |
 | **Case-sensitive headers** | When unchecked (default), Excel headers are matched case-insensitively. |
 | **CSV delimiter** | `.csv` only. Column separator character (e.g. `;` or `,`). Enter `\t` or `tab` for a tab. Blank = auto-detect. Ignored for `.xlsx`/`.xls`. |
@@ -250,7 +257,9 @@ default from the resource bundle when left blank:
 `msgRequired`, `msgInvalidData`, `msgMissingHeaders`, `msgRequiredCell`, `msgDuplicate`,
 `msgExistingDuplicate`, `msgPattern`, `msgRange`, `msgNotAllowed`, `msgEmptyFile`, `msgReadError`,
 `msgFileTooLarge`, `msgRowsValid`, `msgParsing` (spinner label while reading/parsing),
-`msgRendering` (progress label while the preview streams in; `{0}` rendered rows, `{1}` total).
+`msgRendering` (progress label while the preview streams in; `{0}` rendered rows, `{1}` total),
+`msgWillImport` (skip-invalid summary; `{0}` valid, `{1}` total, `{2}` skipped), `msgReportButton`
+(rejected-rows download button label), `msgReportReason` (the report's *Reason* column header).
 
 Messages support positional placeholders (`{0}`, `{1}`) — e.g. the missing-columns list, the
 offending column/rows, or the valid/total row counts.
@@ -298,6 +307,21 @@ An optional fifth check runs server-side when **Check existing duplicates** is e
 > detailed breakdown (which columns, which rows) is surfaced client-side. The rows always
 > round-trip through the hidden field — even when invalid — so the file and preview survive a
 > validation reload.
+
+### Skip-invalid mode
+
+When **Skip invalid rows** is enabled, checks 2–5 (required cells, per-column value rules, in-file
+duplicates and existing duplicates) no longer block the submission. Instead, the rows that fail any
+of them are dropped and only the valid rows are stored. Structural checks (**check 1**, plus an
+unreadable/empty file) still block — a missing mapped column affects every row and cannot be skipped
+per-row. In-file duplicates keep the **first** occurrence and skip the later ones. When **Required
+import** is on, the submit is blocked only if *no* valid row remains.
+
+Both sides stay consistent: the browser computes and reports the rejected rows (and can export them
+as an `.xlsx` report), while `ExcelImport.formatData()` re-computes the same skip set server-side
+(`computeInvalidRowIndexes`) and stores only the surviving rows. Existing-duplicate detection needs
+a table query, so it runs **server-side only** — those rows are skipped but do not appear in the
+browser report.
 
 ---
 

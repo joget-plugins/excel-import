@@ -34,6 +34,11 @@
         // Per-header value rules: { type, pattern, min, max, allowed:[...] }.
         this.validation = this.config.validation || {};
         this.caseSensitive = !!this.config.caseSensitive;
+        // Skip-invalid mode: import the valid rows and report the rejected ones instead of blocking
+        // the whole submission. errorReport gates the optional downloadable report (default on).
+        this.skipInvalid = !!this.config.skipInvalid;
+        this.errorReport = this.config.errorReport !== false;
+        this.skippedRows = [];
         this.messages = this.config.messages || {};
         this.container = document.getElementById(this.config.containerId);
         this.hiddenInput = document.querySelector('input.excel-import-input[name="' + this.config.fieldName + '"]');
@@ -43,9 +48,11 @@
         this.fileInput = null;
     }
 
-    ExcelImport.prototype.msg = function (key, a0, a1) {
+    ExcelImport.prototype.msg = function (key, a0, a1, a2) {
         var t = this.messages[key] || key;
-        return t.replace("{0}", a0 == null ? "" : a0).replace("{1}", a1 == null ? "" : a1);
+        return t.replace("{0}", a0 == null ? "" : a0)
+                .replace("{1}", a1 == null ? "" : a1)
+                .replace("{2}", a2 == null ? "" : a2);
     };
 
     /**
@@ -134,6 +141,8 @@
         this.filebar = this.container.querySelector(".excel-import-filebar");
         this.errorBox = this.container.querySelector(".excel-import-error");
         this.summaryBox = this.container.querySelector(".excel-import-summary");
+        this.reportBox = this.container.querySelector(".excel-import-report");
+        this.reportBtn = this.reportBox ? this.reportBox.querySelector(".ei-report-btn") : null;
         this.progressBox = this.container.querySelector(".excel-import-progress");
         this.progressText = this.progressBox ? this.progressBox.querySelector(".ei-progress-text") : null;
         this.progressTrack = this.progressBox ? this.progressBox.querySelector(".ei-progress-track") : null;
@@ -176,6 +185,10 @@
         this.container.querySelector(".excel-import-remove").addEventListener("click", function () {
             self.clear();
         });
+        if (this.reportBtn) {
+            this.reportBtn.textContent = this.msg("reportButton");
+            this.reportBtn.addEventListener("click", function () { self.generateReport(); });
+        }
     };
 
     ExcelImport.prototype.clear = function () {
@@ -198,6 +211,8 @@
             this.previewBox.innerHTML = "";
         }
         this.summaryBox.style.display = "none";
+        this.skippedRows = [];
+        this.showReportButton(false);
         this.hideProgress();
         this.hideError();
     };
@@ -348,6 +363,8 @@
     ExcelImport.prototype.process = function (rows, file) {
         var self = this;
         var errors = [];
+        this.skippedRows = [];
+        this.showReportButton(false);
 
         // 0. Type coercion & cleansing (default value, then type coercion), applied in place so the
         // preview, validation and committed JSON all agree. Mirrors ExcelImport.coerce server-side.
@@ -368,6 +385,12 @@
         var badCells = {};   // rowIndex -> { header: true }
         var rowBad = {};     // rowIndex -> true (has any required-cell error)
         var rowDup = {};     // rowIndex -> true (duplicate)
+        var rowReasons = {}; // rowIndex -> [reason strings] for the rejected-rows report (skip mode)
+        // Record why a row is rejected (skip-invalid mode). Only rows that actually fail a per-row
+        // check land here; for duplicates only the later occurrence is recorded (the first is kept).
+        function addReason(i, text) {
+            (rowReasons[i] = rowReasons[i] || []).push(text);
+        }
 
         // 2. Required cells across the flagged columns.
         this.requiredColumns.forEach(function (header) {
@@ -379,6 +402,7 @@
                     badCells[i] = badCells[i] || {};
                     badCells[i][header] = true;
                     rowBad[i] = true;
+                    addReason(i, self.msg("requiredCell", header, i + 1));
                 }
             });
             if (badRows.length) {
@@ -401,9 +425,9 @@
                 badCells[i] = badCells[i] || {};
                 badCells[i][header] = true;
                 rowBad[i] = true;
-                if (err === "allowed") { allowedBad.push(i + 1); }
-                else if (err === "range") { rangeBad.push(i + 1); }
-                else if (err === "pattern") { patternBad.push(i + 1); }
+                if (err === "allowed") { allowedBad.push(i + 1); addReason(i, self.msg("notAllowed", header, i + 1)); }
+                else if (err === "range") { rangeBad.push(i + 1); addReason(i, self.msg("range", header, i + 1)); }
+                else if (err === "pattern") { patternBad.push(i + 1); addReason(i, self.msg("pattern", header, i + 1)); }
             });
             if (allowedBad.length) { errors.push(self.msg("notAllowed", header, allowedBad.join(", "))); }
             if (rangeBad.length) { errors.push(self.msg("range", header, rangeBad.join(", "))); }
@@ -423,6 +447,8 @@
                     dupRows.push(i + 1);
                     rowDup[i] = true;
                     rowDup[seen[key]] = true; // also flag the first occurrence
+                    // Only the later occurrence is skipped; the first is kept and imported.
+                    addReason(i, self.msg("duplicate", self.uniqueColumns.join(" + "), i + 1));
                 } else {
                     seen[key] = i;
                 }
@@ -437,7 +463,31 @@
         // the server-side selfValidate (which mirrors these checks) report the specific errors
         // (missing headers, required cells, duplicates) instead of a generic "required".
         this.commit(rows);
-        if (errors.length) {
+
+        // The rows rejected by a per-row check (all rows carrying a reason). A row flagged only as
+        // the *first* occurrence of a duplicate carries no reason, so it is correctly kept.
+        var skipped = [];
+        for (var s = 0; s < rows.length; s++) {
+            if (rowReasons[s]) {
+                skipped.push({ num: s + 1, row: rows[s], reason: rowReasons[s].join("; ") });
+            }
+        }
+
+        if (this.skipInvalid) {
+            // Skip-invalid mode: invalid rows are dropped server-side rather than blocking the
+            // submit, so any per-row errors are shown as a non-blocking warning, and the summary
+            // reports how many rows will actually be imported.
+            this.skippedRows = skipped;
+            var validCount = rows.length - skipped.length;
+            if (skipped.length) {
+                this.showError(errors, true);
+                this.summaryWillImport(validCount, rows.length, skipped.length);
+                this.showReportButton(true);
+            } else {
+                this.hideError();
+                this.summary(rows.length, rows.length);
+            }
+        } else if (errors.length) {
             this.showError(errors);
             // Count the rows that actually failed a per-row check (empty required cell or
             // duplicate) so the summary reflects how many rows are still valid, e.g. "17 / 19".
@@ -577,7 +627,7 @@
         else { setTimeout(step, 0); }
     };
 
-    ExcelImport.prototype.showError = function (errors) {
+    ExcelImport.prototype.showError = function (errors, warn) {
         var html = "";
         if (errors.length === 1) {
             html = escapeHtml(errors[0]);
@@ -586,7 +636,44 @@
                 errors.map(function (e) { return "<li>" + escapeHtml(e) + "</li>"; }).join("") + "</ul>";
         }
         this.errorBox.innerHTML = html;
+        // In skip-invalid mode the listed issues are non-blocking (those rows are dropped, the rest
+        // imported), so render them as a warning rather than a blocking error.
+        this.errorBox.className = warn ? "excel-import-error warn" : "excel-import-error";
         this.errorBox.style.display = "block";
+    };
+
+    /** Summary for skip-invalid mode: "{valid} / {total} rows will be imported ({skipped} skipped)". */
+    ExcelImport.prototype.summaryWillImport = function (valid, total, skipped) {
+        this.summaryBox.style.display = "block";
+        this.summaryBox.className = "excel-import-summary warn";
+        this.summaryBox.textContent = this.msg("willImport", valid, total, skipped);
+    };
+
+    /** Show/hide the rejected-rows report button (only in skip-invalid mode with the report enabled). */
+    ExcelImport.prototype.showReportButton = function (show) {
+        if (!this.reportBox) { return; }
+        this.reportBox.style.display = (show && this.skipInvalid && this.errorReport) ? "block" : "none";
+    };
+
+    /**
+     * Build and download an .xlsx report of the rejected rows: the original columns plus a trailing
+     * "Reason" column, one row per skipped row. Uses the already-loaded SheetJS (XLSX) so no extra
+     * dependency is needed.
+     */
+    ExcelImport.prototype.generateReport = function () {
+        if (!this.skippedRows || !this.skippedRows.length || typeof XLSX === "undefined") { return; }
+        var self = this;
+        var aoa = [["#"].concat(this.headers, [this.msg("reportReason")])];
+        this.skippedRows.forEach(function (item) {
+            var line = [item.num];
+            self.headers.forEach(function (h) { line.push(self.cell(item.row, h)); });
+            line.push(item.reason);
+            aoa.push(line);
+        });
+        var ws = XLSX.utils.aoa_to_sheet(aoa);
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Rejected");
+        XLSX.writeFile(wb, "rejected-rows.xlsx");
     };
 
     ExcelImport.prototype.hideError = function () {

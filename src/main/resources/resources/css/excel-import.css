@@ -161,6 +161,11 @@
     color: #059669;
 }
 
+/* Skip-invalid mode: a partial import is a warning, not a success or a hard error. */
+.excel-import-summary.warn {
+    color: #b45309;
+}
+
 .excel-import-error {
     color: #b42318;
     background: #fef3f2;
@@ -177,6 +182,44 @@
 
 .excel-import-error li + li {
     margin-top: 4px;
+}
+
+/* Skip-invalid mode: the listed issues are non-blocking (those rows are dropped, the rest
+   imported), so the panel reads as an amber warning rather than a red blocking error. */
+.excel-import-error.warn {
+    color: #92400e;
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+/* ---- Rejected-rows report button (skip-invalid mode) ---- */
+.excel-import-report {
+    margin-top: 12px;
+}
+
+.excel-import-report .ei-report-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    font: inherit;
+    font-weight: 500;
+    color: #4f46e5;
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.excel-import-report .ei-report-btn::before {
+    content: "\2B07";
+    opacity: .8;
+}
+
+.excel-import-report .ei-report-btn:hover {
+    background: #ede9fe;
+    border-color: #c4b5fd;
 }
 
 /* ---- Preview table ---- */
