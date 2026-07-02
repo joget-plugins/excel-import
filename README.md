@@ -304,9 +304,10 @@ An optional fifth check runs server-side when **Check existing duplicates** is e
 ## Internationalisation
 
 All labels and messages live in `src/main/resources/messages/ExcelImport.properties` and are
-resolved through `AppPluginUtil.getMessage(...)`. The bundle ships with **French** defaults.
-To add another language, provide a locale-suffixed bundle (e.g. `ExcelImport_en.properties`)
-following Joget's message-bundle conventions.
+resolved through `AppPluginUtil.getMessage(...)`. The bundle ships with **English** defaults;
+**French** is provided as the locale-suffixed bundle `ExcelImport_fr.properties`. To add another
+language, provide a further locale-suffixed bundle (e.g. `ExcelImport_es.properties`) following
+Joget's message-bundle conventions.
 
 ---
 

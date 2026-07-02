@@ -12,7 +12,7 @@
         <div class="excel-import-widget form-fileupload" id="excel-import-${element.properties.id!}-${element.properties.elementUniqueKey!}">
             <div class="excel-import-dropzone">
                 <span class="ei-icon">&#128228;</span>
-                <span class="ei-text">${dropzoneText!"Choisir ou déposer un fichier Excel ou CSV ici"}</span>
+                <span class="ei-text">${dropzoneText!"Choose or drop an Excel or CSV file here"}</span>
                 <span class="ei-hint">.xlsx, .xls, .csv</span>
                 <input type="file" accept=".xlsx,.xls,.csv,text/csv" style="display:none" />
             </div>
