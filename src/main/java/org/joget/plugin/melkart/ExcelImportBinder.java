@@ -114,7 +114,8 @@ public class ExcelImportBinder extends FormBinder implements FormStoreBinder, Fo
             // Replace strategy: remove the previous rows before saving the new ones.
             if ("true".equalsIgnoreCase(ep.getPropertyStringOrDefault("deleteExisting", "true"))) {
                 if ("uniqueKeys".equalsIgnoreCase(ep.getReplaceStrategy())) {
-                    deleteByUniqueKeys(ep, formDataDao, target, rows);
+                    deleteByUniqueKeys(ep, formDataDao, target, rows,
+                            linkParent ? parentColumn : null, linkParent ? parentValue : null);
                 } else if (linkParent) {
                     FormRowSet existing = formDataDao.find(target.formDefId, target.tableName,
                             " WHERE e.customProperties." + parentColumn + " = ?",
@@ -172,11 +173,18 @@ public class ExcelImportBinder extends FormBinder implements FormStoreBinder, Fo
     /**
      * Deletes existing rows whose unique-key combination matches any of the incoming rows
      * (upsert-by-unique-key replace strategy). No-op when no unique-key columns are configured.
+     *
+     * <p>When a parent link resolves ({@code parentColumn}/{@code parentValue} non-null), the parent
+     * key is ANDed into the match condition so the upsert only replaces rows that share both the
+     * unique-key combination <em>and</em> the same parent — scoping the delete to the current parent.
+     * When no parent value resolves, the match is on the unique keys alone.</p>
      */
-    protected void deleteByUniqueKeys(ExcelImport ep, FormDataDao formDataDao, ExcelImport.StorageTarget target, FormRowSet rows) {
+    protected void deleteByUniqueKeys(ExcelImport ep, FormDataDao formDataDao, ExcelImport.StorageTarget target, FormRowSet rows,
+            String parentColumn, String parentValue) {
         if (rows == null || rows.isEmpty()) {
             return;
         }
+        boolean scopeToParent = parentColumn != null && parentValue != null && !parentValue.isEmpty();
         List<String> uniqueFieldIds = new ArrayList<String>();
         for (Map<String, String> col : ep.getColumns()) {
             if ("true".equalsIgnoreCase(col.get("uniqueKey"))) {
@@ -203,6 +211,10 @@ public class ExcelImportBinder extends FormBinder implements FormStoreBinder, Fo
                 condition.append("e.customProperties.").append(fieldId).append(" = ?");
                 params.add(row.getProperty(fieldId));
                 first = false;
+            }
+            if (scopeToParent) {
+                condition.append(" AND e.customProperties.").append(parentColumn).append(" = ?");
+                params.add(parentValue);
             }
             FormRowSet existing = formDataDao.find(target.formDefId, target.tableName,
                     condition.toString(), params.toArray(), null, null, null, null);
