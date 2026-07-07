@@ -422,11 +422,17 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
 
         // 1. Header structure.
         JSONObject first = arr.optJSONObject(0);
+        List<String> missingHeaders = new ArrayList<String>();
         for (Map<String, String> col : columns) {
             if (!hasKey(first, col.get("excelHeader"), caseSensitive)) {
-                formData.addFormError(fieldId, invalidMsg);
-                return false;
+                missingHeaders.add(col.get("excelHeader"));
             }
+        }
+        if (!missingHeaders.isEmpty()) {
+            formData.addFormError(fieldId, fmt(
+                    customMsg("msgMissingHeaders", "ExcelImport.err.missingHeaders"),
+                    join(missingHeaders, ", ")));
+            return false;
         }
 
         // Skip-invalid mode: the structural checks above (valid JSON, present headers) still block,
@@ -444,18 +450,29 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             return true;
         }
 
+        // Beyond the structural checks above, collect the specific per-category failures and report
+        // each with its own clear, parameterized message (column, offending row numbers, key) --
+        // mirroring the client-side breakdown in excel-import-lib.js -- instead of collapsing
+        // everything into a single generic "invalid data". Several categories may fail at once;
+        // Joget keeps only one error string per field, so the collected messages are joined.
+        List<String> errors = new ArrayList<String>();
+
         // 2. Required cells across the flagged columns.
         for (Map<String, String> col : columns) {
             if (!"true".equalsIgnoreCase(col.get("required"))) {
                 continue;
             }
             String header = col.get("excelHeader");
+            List<String> badRows = new ArrayList<String>();
             for (int i = 0; i < arr.length(); i++) {
                 String cell = coerce(getCell(arr.optJSONObject(i), header, caseSensitive), col);
                 if (cell == null || cell.trim().isEmpty()) {
-                    formData.addFormError(fieldId, invalidMsg);
-                    return false;
+                    badRows.add(String.valueOf(i + 1));
                 }
+            }
+            if (!badRows.isEmpty()) {
+                errors.add(fmt(customMsg("msgRequiredCell", "ExcelImport.err.requiredCell"),
+                        header, join(badRows, ", ")));
             }
         }
 
@@ -467,19 +484,39 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 continue;
             }
             String header = col.get("excelHeader");
+            List<String> allowedBad = new ArrayList<String>();
+            List<String> rangeBad = new ArrayList<String>();
+            List<String> patternBad = new ArrayList<String>();
             for (int i = 0; i < arr.length(); i++) {
                 String cell = coerce(getCell(arr.optJSONObject(i), header, caseSensitive), col);
                 if (cell == null || cell.trim().isEmpty()) {
                     continue;
                 }
-                if (validateCell(cell, col, caseSensitive) != null) {
-                    formData.addFormError(fieldId, invalidMsg);
-                    return false;
+                String kind = validateCell(cell, col, caseSensitive);
+                if ("allowed".equals(kind)) {
+                    allowedBad.add(String.valueOf(i + 1));
+                } else if ("range".equals(kind)) {
+                    rangeBad.add(String.valueOf(i + 1));
+                } else if ("pattern".equals(kind)) {
+                    patternBad.add(String.valueOf(i + 1));
                 }
+            }
+            if (!allowedBad.isEmpty()) {
+                errors.add(fmt(customMsg("msgNotAllowed", "ExcelImport.err.notAllowed"),
+                        header, join(allowedBad, ", ")));
+            }
+            if (!rangeBad.isEmpty()) {
+                errors.add(fmt(customMsg("msgRange", "ExcelImport.err.range"),
+                        header, join(rangeBad, ", ")));
+            }
+            if (!patternBad.isEmpty()) {
+                errors.add(fmt(customMsg("msgPattern", "ExcelImport.err.pattern"),
+                        header, join(patternBad, ", ")));
             }
         }
 
-        // 3. Composite duplicate key across the flagged columns (within the file).
+        // 3. Composite duplicate key across the flagged columns (within the file). The key label is
+        // the list of unique-key column headers, matching the client message.
         List<Map<String, String>> uniqueCols = new ArrayList<Map<String, String>>();
         for (Map<String, String> col : columns) {
             if ("true".equalsIgnoreCase(col.get("uniqueKey"))) {
@@ -487,23 +524,41 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             }
         }
         if (!uniqueCols.isEmpty()) {
+            List<String> keyHeaders = new ArrayList<String>();
+            for (Map<String, String> col : uniqueCols) {
+                keyHeaders.add(col.get("excelHeader"));
+            }
+            String keyLabel = join(keyHeaders, " + ");
+
             Set<String> seen = new HashSet<String>();
+            List<String> dupRows = new ArrayList<String>();
             for (int i = 0; i < arr.length(); i++) {
                 String key = compositeKey(arr.optJSONObject(i), uniqueCols, caseSensitive);
                 if (!seen.add(key)) {
-                    formData.addFormError(fieldId, invalidMsg);
-                    return false;
+                    dupRows.add(String.valueOf(i + 1));
                 }
+            }
+            if (!dupRows.isEmpty()) {
+                errors.add(fmt(customMsg("msgDuplicate", "ExcelImport.err.duplicate"),
+                        keyLabel, join(dupRows, ", ")));
             }
 
             // 4. Duplicate against existing records in the target table (optional).
             if ("true".equalsIgnoreCase(getPropertyString("checkExistingDuplicates"))) {
                 List<String> existingDupRows = findExistingDuplicates(arr, columns, caseSensitive, formData);
-                if (existingDupRows == null || !existingDupRows.isEmpty()) {
-                    formData.addFormError(fieldId, invalidMsg);
-                    return false;
+                if (existingDupRows == null) {
+                    // Query failed: keep blocking with the generic message.
+                    errors.add(invalidMsg);
+                } else if (!existingDupRows.isEmpty()) {
+                    errors.add(fmt(customMsg("msgExistingDuplicate", "ExcelImport.err.existingDuplicate"),
+                            keyLabel, join(existingDupRows, ", ")));
                 }
             }
+        }
+
+        if (!errors.isEmpty()) {
+            formData.addFormError(fieldId, join(errors, "\n"));
+            return false;
         }
 
         return true;
@@ -1267,6 +1322,32 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             return custom;
         }
         return msg(defaultKey);
+    }
+
+    /**
+     * Fills {@code {0}}, {@code {1}}, … placeholders in a message template, mirroring the
+     * client-side {@code msg(...)} substitution in excel-import-lib.js. Kept deliberately simple
+     * (plain replacement, not {@link java.text.MessageFormat}) so the custom messages configured
+     * on the "Error messages" tab render verbatim regardless of apostrophes or braces.
+     */
+    protected static String fmt(String template, Object... args) {
+        String s = template == null ? "" : template;
+        for (int i = 0; i < args.length; i++) {
+            s = s.replace("{" + i + "}", args[i] == null ? "" : String.valueOf(args[i]));
+        }
+        return s;
+    }
+
+    /** Joins the parts with the given separator. */
+    protected static String join(List<String> parts, String sep) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) {
+                sb.append(sep);
+            }
+            sb.append(parts.get(i));
+        }
+        return sb.toString();
     }
 
     protected static String defaultStr(String v, String def) {
