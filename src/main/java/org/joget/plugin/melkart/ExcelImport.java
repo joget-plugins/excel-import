@@ -396,9 +396,12 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             return true;
         }
 
-        // Beyond "required", the back-end reports a single generic "invalid data" error for any
-        // failed check (bad JSON, missing headers, empty required cells, duplicates). The detailed,
-        // per-row breakdown is surfaced client-side by excel-import-lib.js.
+        // The browser (excel-import-lib.js) already shows the detailed, per-row breakdown for every
+        // client-detectable failure (bad JSON, missing headers, empty required cells, failed value
+        // rules, in-file duplicates). Re-emitting those same messages server-side is redundant and
+        // hurts the UX, so for those the back-end reports a single generic "invalid data" line.
+        // Server-only failures the browser cannot detect -- existing duplicates against the target
+        // table -- are still reported with their own detailed, parameterized message.
         String invalidMsg = customMsg("msgInvalidData", "ExcelImport.err.invalidData");
 
         List<Map<String, String>> columns = getColumns();
@@ -429,9 +432,8 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             }
         }
         if (!missingHeaders.isEmpty()) {
-            formData.addFormError(fieldId, fmt(
-                    customMsg("msgMissingHeaders", "ExcelImport.err.missingHeaders"),
-                    join(missingHeaders, ", ")));
+            // Client-detectable structural error: the browser already names the missing headers.
+            formData.addFormError(fieldId, invalidMsg);
             return false;
         }
 
@@ -450,73 +452,56 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             return true;
         }
 
-        // Beyond the structural checks above, collect the specific per-category failures and report
-        // each with its own clear, parameterized message (column, offending row numbers, key) --
-        // mirroring the client-side breakdown in excel-import-lib.js -- instead of collapsing
-        // everything into a single generic "invalid data". Several categories may fail at once;
-        // Joget keeps only one error string per field, so the collected messages are joined.
-        List<String> errors = new ArrayList<String>();
+        // Beyond the structural checks above, run the per-row checks as a server-side safety net (a
+        // crafted submission could bypass the browser). Client-detectable failures (required cells,
+        // value rules, in-file duplicates) collapse into a single generic "invalid data" line --
+        // the browser already showed their detailed breakdown. Server-only failures (existing
+        // duplicates against the target table) keep their own detailed message. Several categories
+        // may fail at once; Joget keeps only one error string per field, so messages are joined.
+        boolean clientDetectableError = false;
+        List<String> serverErrors = new ArrayList<String>();
 
-        // 2. Required cells across the flagged columns.
+        // 2. Required cells across the flagged columns (client-detectable).
         for (Map<String, String> col : columns) {
+            if (clientDetectableError) {
+                break;
+            }
             if (!"true".equalsIgnoreCase(col.get("required"))) {
                 continue;
             }
             String header = col.get("excelHeader");
-            List<String> badRows = new ArrayList<String>();
             for (int i = 0; i < arr.length(); i++) {
                 String cell = coerce(getCell(arr.optJSONObject(i), header, caseSensitive), col);
                 if (cell == null || cell.trim().isEmpty()) {
-                    badRows.add(String.valueOf(i + 1));
+                    clientDetectableError = true;
+                    break;
                 }
-            }
-            if (!badRows.isEmpty()) {
-                errors.add(fmt(customMsg("msgRequiredCell", "ExcelImport.err.requiredCell"),
-                        header, join(badRows, ", ")));
             }
         }
 
-        // 2b. Per-column value rules: allowed values, min/max range, and regex pattern. Only
-        // non-empty cells are checked (emptiness is governed by the required check above); mirrors
-        // the client-side rules in excel-import-lib.js.
+        // 2b. Per-column value rules: allowed values, min/max range, regex pattern (client-detectable).
+        // Only non-empty cells are checked (emptiness is governed by the required check above).
         for (Map<String, String> col : columns) {
+            if (clientDetectableError) {
+                break;
+            }
             if (!hasCellRules(col)) {
                 continue;
             }
             String header = col.get("excelHeader");
-            List<String> allowedBad = new ArrayList<String>();
-            List<String> rangeBad = new ArrayList<String>();
-            List<String> patternBad = new ArrayList<String>();
             for (int i = 0; i < arr.length(); i++) {
                 String cell = coerce(getCell(arr.optJSONObject(i), header, caseSensitive), col);
                 if (cell == null || cell.trim().isEmpty()) {
                     continue;
                 }
-                String kind = validateCell(cell, col, caseSensitive);
-                if ("allowed".equals(kind)) {
-                    allowedBad.add(String.valueOf(i + 1));
-                } else if ("range".equals(kind)) {
-                    rangeBad.add(String.valueOf(i + 1));
-                } else if ("pattern".equals(kind)) {
-                    patternBad.add(String.valueOf(i + 1));
+                if (validateCell(cell, col, caseSensitive) != null) {
+                    clientDetectableError = true;
+                    break;
                 }
-            }
-            if (!allowedBad.isEmpty()) {
-                errors.add(fmt(customMsg("msgNotAllowed", "ExcelImport.err.notAllowed"),
-                        header, join(allowedBad, ", ")));
-            }
-            if (!rangeBad.isEmpty()) {
-                errors.add(fmt(customMsg("msgRange", "ExcelImport.err.range"),
-                        header, join(rangeBad, ", ")));
-            }
-            if (!patternBad.isEmpty()) {
-                errors.add(fmt(customMsg("msgPattern", "ExcelImport.err.pattern"),
-                        header, join(patternBad, ", ")));
             }
         }
 
-        // 3. Composite duplicate key across the flagged columns (within the file). The key label is
-        // the list of unique-key column headers, matching the client message.
+        // 3. Composite unique-key checks across the flagged columns.
         List<Map<String, String>> uniqueCols = new ArrayList<Map<String, String>>();
         for (Map<String, String> col : columns) {
             if ("true".equalsIgnoreCase(col.get("uniqueKey"))) {
@@ -524,37 +509,41 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             }
         }
         if (!uniqueCols.isEmpty()) {
-            List<String> keyHeaders = new ArrayList<String>();
-            for (Map<String, String> col : uniqueCols) {
-                keyHeaders.add(col.get("excelHeader"));
-            }
-            String keyLabel = join(keyHeaders, " + ");
-
-            Set<String> seen = new HashSet<String>();
-            List<String> dupRows = new ArrayList<String>();
-            for (int i = 0; i < arr.length(); i++) {
-                String key = compositeKey(arr.optJSONObject(i), uniqueCols, caseSensitive);
-                if (!seen.add(key)) {
-                    dupRows.add(String.valueOf(i + 1));
+            // 3a. In-file duplicates (client-detectable).
+            if (!clientDetectableError) {
+                Set<String> seen = new HashSet<String>();
+                for (int i = 0; i < arr.length(); i++) {
+                    String key = compositeKey(arr.optJSONObject(i), uniqueCols, caseSensitive);
+                    if (!seen.add(key)) {
+                        clientDetectableError = true;
+                        break;
+                    }
                 }
             }
-            if (!dupRows.isEmpty()) {
-                errors.add(fmt(customMsg("msgDuplicate", "ExcelImport.err.duplicate"),
-                        keyLabel, join(dupRows, ", ")));
-            }
 
-            // 4. Duplicate against existing records in the target table (optional).
+            // 3b. Duplicate against existing records in the target table (optional, server-only): the
+            // browser cannot query the table, so this failure keeps its detailed, parameterized message.
             if ("true".equalsIgnoreCase(getPropertyString("checkExistingDuplicates"))) {
                 List<String> existingDupRows = findExistingDuplicates(arr, columns, caseSensitive, formData);
                 if (existingDupRows == null) {
                     // Query failed: keep blocking with the generic message.
-                    errors.add(invalidMsg);
+                    clientDetectableError = true;
                 } else if (!existingDupRows.isEmpty()) {
-                    errors.add(fmt(customMsg("msgExistingDuplicate", "ExcelImport.err.existingDuplicate"),
-                            keyLabel, join(existingDupRows, ", ")));
+                    List<String> keyHeaders = new ArrayList<String>();
+                    for (Map<String, String> col : uniqueCols) {
+                        keyHeaders.add(col.get("excelHeader"));
+                    }
+                    serverErrors.add(fmt(customMsg("msgExistingDuplicate", "ExcelImport.err.existingDuplicate"),
+                            join(keyHeaders, " + "), join(existingDupRows, ", ")));
                 }
             }
         }
+
+        List<String> errors = new ArrayList<String>();
+        if (clientDetectableError) {
+            errors.add(invalidMsg);
+        }
+        errors.addAll(serverErrors);
 
         if (!errors.isEmpty()) {
             formData.addFormError(fieldId, join(errors, "\n"));
