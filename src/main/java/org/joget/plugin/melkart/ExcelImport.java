@@ -565,6 +565,12 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
     }
 
     /**
+     * When a parent link resolves ({@code parentColumn}/{@code parentValue} non-null), the parent key
+     * is ANDed into the match condition so a row only counts as an existing duplicate when it collides
+     * on both the unique-key combination <em>and</em> the same parent. The same unique keys stored under
+     * a different parent are not duplicates (they will be added). When no parent value resolves, the
+     * match is on the unique keys alone.
+     *
      * @return list of 1-based row numbers that already exist in the target table, or null on error.
      */
     protected List<String> findExistingDuplicates(JSONArray arr,
@@ -577,7 +583,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             FormDataDao formDataDao = (FormDataDao) AppUtil.getApplicationContext().getBean("formDataDao");
             String parentColumn = getParentColumn();
             String parentValue = resolveParentValue(formData);
-            boolean excludeParent = parentColumn != null && parentValue != null && !parentValue.isEmpty();
+            boolean scopeToParent = parentColumn != null && parentValue != null && !parentValue.isEmpty();
 
             // Map unique Excel headers -> target field ids. A unique column that is not stored
             // (no field id, e.g. a preview-only column) cannot be queried against the table, so
@@ -614,9 +620,10 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     params.add(coerce(getCell(obj, header, caseSensitive), headerToCol.get(header)));
                     firstCond = false;
                 }
-                // Ignore the rows belonging to the current parent (they are being replaced).
-                if (excludeParent) {
-                    condition.append(" AND e.customProperties.").append(parentColumn).append(" <> ?");
+                // A row is only an existing duplicate when it collides under the same parent; the
+                // same unique keys under a different parent are allowed (they will be added).
+                if (scopeToParent) {
+                    condition.append(" AND e.customProperties.").append(parentColumn).append(" = ?");
                     params.add(parentValue);
                 }
                 Long count = formDataDao.count(target.formDefId, target.tableName, condition.toString(), params.toArray());
