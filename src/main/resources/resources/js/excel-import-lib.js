@@ -112,7 +112,7 @@
             try {
                 var rows = JSON.parse(existing);
                 if (rows && rows.length) {
-                    // Restore the file bar (name + Retirer) when the file name was carried through,
+                    // Restore the file bar (name + remove) when the file name was carried through,
                     // since the browser cannot repopulate the file input itself.
                     var savedName = this.fileNameInput ? this.fileNameInput.value : "";
                     if (savedName) {

@@ -12,13 +12,13 @@
         <div class="excel-import-widget form-fileupload" id="excel-import-${element.properties.id!}-${element.properties.elementUniqueKey!}">
             <div class="excel-import-dropzone">
                 <span class="ei-icon">&#128228;</span>
-                <span class="ei-text">${dropzoneText!"Choose or drop an Excel or CSV file here"}</span>
+                <span class="ei-text">${dropzoneText!}</span>
                 <span class="ei-hint">.xlsx, .xls, .csv</span>
                 <input type="file" accept=".xlsx,.xls,.csv,text/csv" style="display:none" />
             </div>
             <div class="excel-import-filebar form-fileupload">
                 <span class="ei-fname"></span>
-                <span class="excel-import-remove">&#10005; Retirer</span>
+                <span class="excel-import-remove">&#10005; ${removeText!}</span>
             </div>
             <div class="excel-import-progress" style="display:none">
                 <span class="ei-spinner"></span>
@@ -54,7 +54,7 @@
         value="${resolvedParentValue!?html}"
         name="${parentCarrierName!}" />
 
-    <#-- Carries the selected file name through the submission so the file bar (name + Retirer) can
+    <#-- Carries the selected file name through the submission so the file bar (name + remove) can
          be restored on a validation reload, when the browser-cleared file input no longer has it. -->
     <input type="hidden"
         class="excel-import-filename"

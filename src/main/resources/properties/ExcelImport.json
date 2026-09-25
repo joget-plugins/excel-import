@@ -334,8 +334,8 @@
             {
                 "name": "dropzoneText",
                 "label": "@@ExcelImport.dropzoneText@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.dropzoneTextDefault@@"
+                "description": "@@ExcelImport.dropzoneTextDefault@@",
+                "type": "textfield"
             },
             {
                 "name": "fullWidth",
@@ -358,110 +358,110 @@
             {
                 "name": "msgRequired",
                 "label": "@@ExcelImport.msg.required@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.required@@"
+                "description": "@@ExcelImport.err.required@@",
+                "type": "textfield"
             },
             {
                 "name": "msgInvalidData",
                 "label": "@@ExcelImport.msg.invalidData@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.invalidData@@"
+                "description": "@@ExcelImport.err.invalidData@@",
+                "type": "textfield"
             },
             {
                 "name": "msgMissingHeaders",
                 "label": "@@ExcelImport.msg.missingHeaders@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.missingHeaders@@"
+                "description": "@@ExcelImport.err.missingHeaders@@",
+                "type": "textfield"
             },
             {
                 "name": "msgRequiredCell",
                 "label": "@@ExcelImport.msg.requiredCell@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.requiredCell@@"
+                "description": "@@ExcelImport.err.requiredCell@@",
+                "type": "textfield"
             },
             {
                 "name": "msgDuplicate",
                 "label": "@@ExcelImport.msg.duplicate@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.duplicate@@"
+                "description": "@@ExcelImport.err.duplicate@@",
+                "type": "textfield"
             },
             {
                 "name": "msgExistingDuplicate",
                 "label": "@@ExcelImport.msg.existingDuplicate@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.existingDuplicate@@"
+                "description": "@@ExcelImport.err.existingDuplicate@@",
+                "type": "textfield"
             },
             {
                 "name": "msgPattern",
                 "label": "@@ExcelImport.msg.pattern@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.pattern@@"
+                "description": "@@ExcelImport.err.pattern@@",
+                "type": "textfield"
             },
             {
                 "name": "msgRange",
                 "label": "@@ExcelImport.msg.range@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.range@@"
+                "description": "@@ExcelImport.err.range@@",
+                "type": "textfield"
             },
             {
                 "name": "msgNotAllowed",
                 "label": "@@ExcelImport.msg.notAllowed@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.notAllowed@@"
+                "description": "@@ExcelImport.err.notAllowed@@",
+                "type": "textfield"
             },
             {
                 "name": "msgEmptyFile",
                 "label": "@@ExcelImport.msg.emptyFile@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.emptyFile@@"
+                "description": "@@ExcelImport.err.emptyFile@@",
+                "type": "textfield"
             },
             {
                 "name": "msgReadError",
                 "label": "@@ExcelImport.msg.readError@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.readError@@"
+                "description": "@@ExcelImport.err.readError@@",
+                "type": "textfield"
             },
             {
                 "name": "msgFileTooLarge",
                 "label": "@@ExcelImport.msg.fileTooLarge@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.fileTooLarge@@"
+                "description": "@@ExcelImport.err.fileTooLarge@@",
+                "type": "textfield"
             },
             {
                 "name": "msgRowsValid",
                 "label": "@@ExcelImport.msg.rowsValid@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.info.rowsValid@@"
+                "description": "@@ExcelImport.info.rowsValid@@",
+                "type": "textfield"
             },
             {
                 "name": "msgParsing",
                 "label": "@@ExcelImport.msg.parsing@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.info.parsing@@"
+                "description": "@@ExcelImport.info.parsing@@",
+                "type": "textfield"
             },
             {
                 "name": "msgRendering",
                 "label": "@@ExcelImport.msg.rendering@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.info.rendering@@"
+                "description": "@@ExcelImport.info.rendering@@",
+                "type": "textfield"
             },
             {
                 "name": "msgWillImport",
                 "label": "@@ExcelImport.msg.willImport@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.info.willImport@@"
+                "description": "@@ExcelImport.info.willImport@@",
+                "type": "textfield"
             },
             {
                 "name": "msgReportButton",
                 "label": "@@ExcelImport.msg.reportButton@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.report.button@@"
+                "description": "@@ExcelImport.report.button@@",
+                "type": "textfield"
             },
             {
                 "name": "msgReportReason",
                 "label": "@@ExcelImport.msg.reportReason@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.report.reason@@"
+                "description": "@@ExcelImport.report.reason@@",
+                "type": "textfield"
             }
         ]
     }

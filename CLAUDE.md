@@ -78,7 +78,7 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
 
 - Form-builder properties live in `src/main/resources/properties/ExcelImport.json`; every label
   and message resolves through `AppPluginUtil.getMessage(...)` against
-  `src/main/resources/messages/ExcelImport.properties` (English defaults). French ships as the
+  `src/main/resources/messages/ExcelImport.properties` (English defaults, mirrored in `ExcelImport_en.properties` so an English UI never falls back to the JVM default locale). French ships as the
   locale-suffixed bundle `ExcelImport_fr.properties`; add another language the same way.
 - Every user-facing message (`msgRequired`, `msgDuplicate`, …) is overridable per element
   instance and falls back to the bundle. When adding a message, wire all three: JSON property,

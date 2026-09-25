@@ -183,6 +183,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         dataModel.put("jsConfig", buildClientConfig());
         dataModel.put("dropzoneText", defaultStr(getPropertyString("dropzoneText"),
                 AppPluginUtil.getMessage("ExcelImport.dropzoneTextDefault", getClassName(), MESSAGES_PATH)));
+        dataModel.put("removeText", msg("ExcelImport.remove"));
 
         return FormUtil.generateElementHtml(this, formData, template, dataModel);
     }
@@ -812,7 +813,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
      * Name of the hidden field that carries the selected file name through the submission. A file
      * input cannot be repopulated by the browser on a validation reload, but the parsed rows live
      * in the (round-tripped) hidden value; carrying the name too lets the widget show the file bar
-     * ("name + Retirer") instead of the empty drop zone after the reload.
+     * ("name + remove") instead of the empty drop zone after the reload.
      */
     protected String getFileNameCarrierName() {
         return FormUtil.getElementParameterName(this) + "_fileName";
@@ -1309,7 +1310,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
 
     /**
      * Resolves a user-facing message: uses the value configured under {@code propName}
-     * (the "Messages d'erreur" tab) when set, otherwise falls back to the localised
+     * (the "Error messages" tab) when set, otherwise falls back to the localised
      * default keyed by {@code defaultKey} from messages.properties.
      */
     protected String customMsg(String propName, String defaultKey) {
