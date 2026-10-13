@@ -8,7 +8,7 @@
         <label class="label"><span class="form-error-message">${error}</span></label>
     </#if>
 
-    <#assign eiReadonly = element.properties.readonly! == 'true'>
+    <#assign eiReadonly = element.properties.readonly! == 'true' || element.properties.readonly! == 'readonly'>
     <#assign eiShowErrors = !eiReadonly || element.properties.readonlyShowErrors! == 'true'>
     <div class="excel-import-widget form-fileupload" id="excel-import-${element.properties.id!}-${element.properties.elementUniqueKey!}">
         <#if !eiReadonly>
