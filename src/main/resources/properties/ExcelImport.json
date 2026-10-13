@@ -326,6 +326,19 @@
                 ]
             },
             {
+                "name": "readonlyShowErrors",
+                "label": "@@ExcelImport.readonlyShowErrors@@",
+                "description": "@@ExcelImport.readonlyShowErrorsDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
                 "name": "previewHeight",
                 "label": "@@ExcelImport.previewHeight@@",
                 "type": "textfield",

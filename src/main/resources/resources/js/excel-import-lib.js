@@ -101,7 +101,7 @@
             return;
         }
         this.cacheElements();
-        if (!this.dropzone) {
+        if (!this.dropzone && !this.config.readonly) {
             return;
         }
         this.bindEvents();
@@ -115,7 +115,7 @@
                     // Restore the file bar (name + remove) when the file name was carried through,
                     // since the browser cannot repopulate the file input itself.
                     var savedName = this.fileNameInput ? this.fileNameInput.value : "";
-                    if (savedName) {
+                    if (savedName && this.dropzone) {
                         this.showFileBar(savedName);
                     }
                     // Same deferred, chunked path as a fresh import so a large stored data set
@@ -155,6 +155,13 @@
     ExcelImport.prototype.bindEvents = function () {
         var self = this;
 
+        if (this.reportBtn) {
+            this.reportBtn.textContent = this.msg("reportButton");
+            this.reportBtn.addEventListener("click", function () { self.generateReport(); });
+        }
+        if (!this.dropzone) {
+            return;
+        }
         this.dropzone.addEventListener("click", function () {
             self.fileInput.click();
         });
@@ -185,10 +192,6 @@
         this.container.querySelector(".excel-import-remove").addEventListener("click", function () {
             self.clear();
         });
-        if (this.reportBtn) {
-            this.reportBtn.textContent = this.msg("reportButton");
-            this.reportBtn.addEventListener("click", function () { self.generateReport(); });
-        }
     };
 
     ExcelImport.prototype.clear = function () {
@@ -628,6 +631,7 @@
     };
 
     ExcelImport.prototype.showError = function (errors, warn) {
+        if (!this.errorBox) { return; }
         var html = "";
         if (errors.length === 1) {
             html = escapeHtml(errors[0]);
@@ -677,6 +681,7 @@
     };
 
     ExcelImport.prototype.hideError = function () {
+        if (!this.errorBox) { return; }
         this.errorBox.style.display = "none";
         this.errorBox.innerHTML = "";
     };

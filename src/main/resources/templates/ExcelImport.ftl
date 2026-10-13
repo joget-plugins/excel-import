@@ -8,37 +8,43 @@
         <label class="label"><span class="form-error-message">${error}</span></label>
     </#if>
 
-    <#if element.properties.readonly! != 'true'>
-        <div class="excel-import-widget form-fileupload" id="excel-import-${element.properties.id!}-${element.properties.elementUniqueKey!}">
-            <div class="excel-import-dropzone">
-                <span class="ei-icon">&#128228;</span>
-                <span class="ei-text">${dropzoneText!}</span>
-                <span class="ei-hint">.xlsx, .xls, .csv</span>
-                <input type="file" accept=".xlsx,.xls,.csv,text/csv" style="display:none" />
-            </div>
-            <div class="excel-import-filebar form-fileupload">
-                <span class="ei-fname"></span>
-                <span class="excel-import-remove">&#10005; ${removeText!}</span>
-            </div>
-            <div class="excel-import-progress" style="display:none">
-                <span class="ei-spinner"></span>
-                <span class="ei-progress-text"></span>
-                <div class="ei-progress-track" style="display:none"><div class="ei-progress-fill"></div></div>
-            </div>
-            <div class="excel-import-error" style="display:none"></div>
-            <div class="excel-import-summary" style="display:none"></div>
-            <#-- Skip-invalid mode: offers a downloadable .xlsx report of the rejected rows. -->
-            <div class="excel-import-report" style="display:none">
-                <button type="button" class="ei-report-btn"></button>
-            </div>
+    <#assign eiReadonly = element.properties.readonly! == 'true'>
+    <#assign eiShowErrors = !eiReadonly || element.properties.readonlyShowErrors! == 'true'>
+    <div class="excel-import-widget form-fileupload" id="excel-import-${element.properties.id!}-${element.properties.elementUniqueKey!}">
+        <#if !eiReadonly>
+        <div class="excel-import-dropzone">
+            <span class="ei-icon">&#128228;</span>
+            <span class="ei-text">${dropzoneText!}</span>
+            <span class="ei-hint">.xlsx, .xls, .csv</span>
+            <input type="file" accept=".xlsx,.xls,.csv,text/csv" style="display:none" />
         </div>
-        <#-- Preview lives outside the widget so it always spans the full form width,
-             independent of the field column width. Rendered only when not hidden. -->
-        <#if element.properties.hidePreview! != 'true'>
-            <div class="excel-import-preview excel-import-preview-block"
-                 id="excel-import-${element.properties.id!}-${element.properties.elementUniqueKey!}-preview"
-                 style="display:none"></div>
+        <div class="excel-import-filebar form-fileupload">
+            <span class="ei-fname"></span>
+            <span class="excel-import-remove">&#10005; ${removeText!}</span>
+        </div>
         </#if>
+        <div class="excel-import-progress" style="display:none">
+            <span class="ei-spinner"></span>
+            <span class="ei-progress-text"></span>
+            <div class="ei-progress-track" style="display:none"><div class="ei-progress-fill"></div></div>
+        </div>
+        <#if eiShowErrors>
+        <div class="excel-import-error" style="display:none"></div>
+        </#if>
+        <div class="excel-import-summary" style="display:none"></div>
+        <#if eiShowErrors>
+        <#-- Skip-invalid mode: offers a downloadable .xlsx report of the rejected rows. -->
+        <div class="excel-import-report" style="display:none">
+            <button type="button" class="ei-report-btn"></button>
+        </div>
+        </#if>
+    </div>
+    <#-- Preview lives outside the widget so it always spans the full form width,
+         independent of the field column width. Rendered only when not hidden. -->
+    <#if element.properties.hidePreview! != 'true'>
+        <div class="excel-import-preview excel-import-preview-block"
+             id="excel-import-${element.properties.id!}-${element.properties.elementUniqueKey!}-preview"
+             style="display:none"></div>
     </#if>
 
     <input type="hidden"
@@ -61,7 +67,6 @@
         value="${fileName!?html}"
         name="${fileNameCarrierName!}" />
 
-    <#if element.properties.readonly! != 'true'>
     <script type="text/javascript">
         (function () {
             var base = "${base}js/";
@@ -92,6 +97,7 @@
             config.fieldName = "${elementParamName!}";
             config.fileNameField = "${fileNameCarrierName!}";
             config.containerId = "excel-import-${element.properties.id!}-${element.properties.elementUniqueKey!}";
+            config.readonly = ${eiReadonly?c};
 
             var start = function () {
                 // The form builder re-renders and *appends* this element's markup every time the
@@ -120,5 +126,4 @@
             else { document.addEventListener("DOMContentLoaded", start); }
         })();
     </script>
-    </#if>
 </div>
