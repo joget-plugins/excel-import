@@ -50,6 +50,8 @@ import org.json.JSONObject;
  */
 public class ExcelImport extends Element implements FormBuilderPaletteElement, FormContainer {
 
+    private static final String RESOURCE_VERSION = Long.toString(System.currentTimeMillis());
+
     public static final String MESSAGES_PATH = "messages/ExcelImport";
 
     @Override
@@ -181,6 +183,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         dataModel.put("fileNameCarrierName", getFileNameCarrierName());
         dataModel.put("fileName", resolveFileName(formData));
         dataModel.put("jsConfig", buildClientConfig());
+        dataModel.put("resourceVersion", RESOURCE_VERSION);
         dataModel.put("dropzoneText", defaultStr(getPropertyString("dropzoneText"),
                 AppPluginUtil.getMessage("ExcelImport.dropzoneTextDefault", getClassName(), MESSAGES_PATH)));
         dataModel.put("removeText", msg("ExcelImport.remove"));

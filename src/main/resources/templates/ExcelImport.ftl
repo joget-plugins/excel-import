@@ -1,5 +1,5 @@
 <#assign base = "${request.contextPath}/plugin/org.joget.plugin.melkart.ExcelImport/">
-<link rel="stylesheet" type="text/css" href="${base}css/excel-import.css" />
+<link rel="stylesheet" type="text/css" href="${base}css/excel-import.css?v=${resourceVersion!}" />
 
 <div class="form-cell<#if element.properties.fullWidth! == 'true'> excel-import-fullwidth</#if>" data-ei-cell-id="${element.properties.id!}" ${elementMetaData!}>
     <#if element.properties.label?? && element.properties.label?has_content>
@@ -88,8 +88,8 @@
             }
 
             function ensureLibs(cb) {
-                loadOnce(base + "xlsx.full.min.js", function () {
-                    loadOnce(base + "excel-import-lib.js", cb);
+                loadOnce(base + "xlsx.full.min.js?v=${resourceVersion!}", function () {
+                    loadOnce(base + "excel-import-lib.js?v=${resourceVersion!}", cb);
                 });
             }
 
