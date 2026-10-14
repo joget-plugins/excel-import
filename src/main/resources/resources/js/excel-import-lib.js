@@ -385,7 +385,7 @@
             return;
         }
 
-        var badCells = {};   // rowIndex -> { header: true }
+        var badCells = {};   // rowIndex -> { header: { label, title } }; header "" = whole row
         var rowBad = {};     // rowIndex -> true (has any required-cell error)
         var rowDup = {};     // rowIndex -> true (duplicate)
         var rowReasons = {}; // rowIndex -> [reason strings] for the rejected-rows report (skip mode)
@@ -393,6 +393,13 @@
         // check land here; for duplicates only the later occurrence is recorded (the first is kept).
         function addReason(i, text) {
             (rowReasons[i] = rowReasons[i] || []).push(text);
+        }
+        function flag(i, header, label, reason) {
+            badCells[i] = badCells[i] || {};
+            var f = badCells[i][header];
+            if (f) { f.title += "\n" + reason; }
+            else { badCells[i][header] = { label: label, title: reason }; }
+            rowBad[i] = true;
         }
 
         // 2. Required cells across the flagged columns.
@@ -402,9 +409,7 @@
                 var v = self.cell(row, header);
                 if (!v || !v.trim()) {
                     badRows.push(i + 1);
-                    badCells[i] = badCells[i] || {};
-                    badCells[i][header] = true;
-                    rowBad[i] = true;
+                    flag(i, header, self.msg("chipRequired"), self.msg("requiredCell", header, i + 1));
                     addReason(i, self.msg("requiredCell", header, i + 1));
                 }
             });
@@ -425,12 +430,12 @@
                 if (!v || !v.trim()) { return; }
                 var err = validateValue(v, rule, self.caseSensitive);
                 if (!err) { return; }
-                badCells[i] = badCells[i] || {};
-                badCells[i][header] = true;
-                rowBad[i] = true;
-                if (err === "allowed") { allowedBad.push(i + 1); addReason(i, self.msg("notAllowed", header, i + 1)); }
-                else if (err === "range") { rangeBad.push(i + 1); addReason(i, self.msg("range", header, i + 1)); }
-                else if (err === "pattern") { patternBad.push(i + 1); addReason(i, self.msg("pattern", header, i + 1)); }
+                var reason = self.msg(err === "allowed" ? "notAllowed" : err, header, i + 1);
+                flag(i, header, self.msg("chipInvalid"), reason);
+                addReason(i, reason);
+                if (err === "allowed") { allowedBad.push(i + 1); }
+                else if (err === "range") { rangeBad.push(i + 1); }
+                else if (err === "pattern") { patternBad.push(i + 1); }
             });
             if (allowedBad.length) { errors.push(self.msg("notAllowed", header, allowedBad.join(", "))); }
             if (rangeBad.length) { errors.push(self.msg("range", header, rangeBad.join(", "))); }
@@ -470,11 +475,7 @@
             (scriptErrors.rows || []).forEach(function (e) {
                 var i = e.row;
                 if (i == null || i < 0 || i >= rows.length) { return; }
-                if (e.column) {
-                    badCells[i] = badCells[i] || {};
-                    badCells[i][e.column] = true;
-                }
-                rowBad[i] = true;
+                flag(i, e.column || "", self.msg("chipInvalid"), e.message);
                 addReason(i, e.message);
                 if (!byMessage[e.message]) { byMessage[e.message] = []; order.push(e.message); }
                 if (byMessage[e.message].indexOf(i + 1) < 0) { byMessage[e.message].push(i + 1); }
@@ -601,13 +602,16 @@
         function rowHtml(i) {
             var row = rows[i];
             var cls = rowBad[i] ? "ei-row-bad" : (rowDup[i] ? "ei-row-dup" : "");
+            var flags = badCells[i] || {};
+            var rowChips = rowDup[i] ? chipHtml("dup", { label: self.msg("chipDuplicate"), title: "" }) : "";
+            Object.keys(flags).forEach(function (h) {
+                if (headers.indexOf(h) < 0) { rowChips += chipHtml("bad", flags[h]); }
+            });
             var tds = headers.map(function (h, idx) {
-                var cellCls = (badCells[i] && badCells[i][h]) ? " class='ei-cell-bad'" : "";
-                var val = escapeHtml(self.cell(row, h));
-                var chip = "";
-                if (idx === 0 && rowDup[i]) { chip = " <span class='excel-import-chip dup'>doublon</span>"; }
-                if (idx === 0 && rowBad[i]) { chip += " <span class='excel-import-chip bad'>requis</span>"; }
-                return "<td" + cellCls + ">" + val + chip + "</td>";
+                var f = flags[h];
+                var attrs = f ? " class='ei-cell-bad' title='" + escapeHtml(f.title) + "'" : "";
+                var chip = (f ? chipHtml("bad", f) : "") + (idx === 0 ? rowChips : "");
+                return "<td" + attrs + ">" + escapeHtml(self.cell(row, h)) + chip + "</td>";
             }).join("");
             return "<tr class='" + cls + "'><td class='excel-import-rownum'>" + (i + 1) + "</td>" + tds + "</tr>";
         }
@@ -863,6 +867,11 @@
         var p = parseDateParts(v);
         if (!p) { return null; }
         return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s);
+    }
+
+    function chipHtml(kind, f) {
+        var title = f.title ? " title='" + escapeHtml(f.title) + "'" : "";
+        return " <span class='excel-import-chip " + kind + "'" + title + ">" + escapeHtml(f.label) + "</span>";
     }
 
     function escapeHtml(s) {

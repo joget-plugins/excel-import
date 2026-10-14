@@ -488,6 +488,24 @@
                 "label": "@@ExcelImport.msg.scriptRows@@",
                 "description": "@@ExcelImport.err.scriptRows@@",
                 "type": "textfield"
+            },
+            {
+                "name": "msgChipRequired",
+                "label": "@@ExcelImport.msg.chipRequired@@",
+                "description": "@@ExcelImport.chip.required@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgChipInvalid",
+                "label": "@@ExcelImport.msg.chipInvalid@@",
+                "description": "@@ExcelImport.chip.invalid@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgChipDuplicate",
+                "label": "@@ExcelImport.msg.chipDuplicate@@",
+                "description": "@@ExcelImport.chip.duplicate@@",
+                "type": "textfield"
             }
         ]
     }

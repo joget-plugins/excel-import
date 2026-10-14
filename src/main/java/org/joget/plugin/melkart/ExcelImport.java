@@ -273,6 +273,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             messages.put("reportButton", customMsg("msgReportButton", "ExcelImport.report.button"));
             messages.put("reportReason", customMsg("msgReportReason", "ExcelImport.report.reason"));
             messages.put("scriptRows", customMsg("msgScriptRows", "ExcelImport.err.scriptRows"));
+            messages.put("chipRequired", customMsg("msgChipRequired", "ExcelImport.chip.required"));
+            messages.put("chipInvalid", customMsg("msgChipInvalid", "ExcelImport.chip.invalid"));
+            messages.put("chipDuplicate", customMsg("msgChipDuplicate", "ExcelImport.chip.duplicate"));
             cfg.put("messages", messages);
 
             if (formData != null && formData.getRequestParameter(FormUtil.getElementParameterName(this)) != null) {

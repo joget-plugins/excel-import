@@ -262,7 +262,9 @@ default from the resource bundle when left blank:
 `msgRendering` (progress label while the preview streams in; `{0}` rendered rows, `{1}` total),
 `msgWillImport` (skip-invalid summary; `{0}` valid, `{1}` total, `{2}` skipped), `msgReportButton`
 (rejected-rows download button label), `msgReportReason` (the report's *Reason* column header),
-`msgScriptRows` (validation-script row errors; `{0}` message, `{1}` rows).
+`msgScriptRows` (validation-script row errors; `{0}` message, `{1}` rows), `msgChipRequired`,
+`msgChipInvalid`, `msgChipDuplicate` (preview tags; the tag sits on the failing cell, hover it for
+the exact reason; row-level errors tag the first column).
 
 Messages support positional placeholders (`{0}`, `{1}`) — e.g. the missing-columns list, the
 offending column/rows, or the valid/total row counts.
@@ -387,7 +389,7 @@ return errors;
 Paste this to an AI assistant, then describe your rules and columns:
 
 ```text
-Write a Joget DX 8 BeanShell script for the "Validation script" of the Excel Import plugin.
+Write a Joget DX 9 BeanShell script for the "Validation script" of the Excel Import plugin.
 Available variables: `rows` (org.joget.apps.form.model.FormRowSet, all file rows in file order;
 read cells with row.getProperty("<fieldId>")), `element`, `formData`.
 Rules:
