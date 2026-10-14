@@ -461,6 +461,27 @@
             }
         }
 
+        var scriptErrors = file ? null : this.config.scriptErrors;
+        this.config.scriptErrors = null;
+        var blocking = false;
+        if (scriptErrors) {
+            (scriptErrors.file || []).forEach(function (m) { errors.push(m); blocking = true; });
+            var byMessage = {}, order = [];
+            (scriptErrors.rows || []).forEach(function (e) {
+                var i = e.row;
+                if (i == null || i < 0 || i >= rows.length) { return; }
+                if (e.column) {
+                    badCells[i] = badCells[i] || {};
+                    badCells[i][e.column] = true;
+                }
+                rowBad[i] = true;
+                addReason(i, e.message);
+                if (!byMessage[e.message]) { byMessage[e.message] = []; order.push(e.message); }
+                if (byMessage[e.message].indexOf(i + 1) < 0) { byMessage[e.message].push(i + 1); }
+            });
+            order.forEach(function (m) { errors.push(self.msg("scriptRows", m, byMessage[m].join(", "))); });
+        }
+
         // Always commit the parsed rows -- even when invalid -- so the data round-trips with the
         // submission. This keeps the file/preview from being lost on a validation reload and lets
         // the server-side selfValidate (which mirrors these checks) report the specific errors
@@ -482,12 +503,15 @@
             // reports how many rows will actually be imported.
             this.skippedRows = skipped;
             var validCount = rows.length - skipped.length;
+            if (skipped.length || blocking) {
+                this.showError(errors, !blocking);
+            } else {
+                this.hideError();
+            }
             if (skipped.length) {
-                this.showError(errors, true);
                 this.summaryWillImport(validCount, rows.length, skipped.length);
                 this.showReportButton(true);
             } else {
-                this.hideError();
                 this.summary(rows.length, rows.length);
             }
         } else if (errors.length) {

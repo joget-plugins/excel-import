@@ -3,12 +3,17 @@ package org.joget.plugin.melkart;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.service.AppPluginUtil;
@@ -182,7 +187,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         dataModel.put("resolvedParentValue", parentValue != null ? parentValue : "");
         dataModel.put("fileNameCarrierName", getFileNameCarrierName());
         dataModel.put("fileName", resolveFileName(formData));
-        dataModel.put("jsConfig", buildClientConfig());
+        dataModel.put("jsConfig", buildClientConfig(formData));
         dataModel.put("resourceVersion", RESOURCE_VERSION);
         dataModel.put("dropzoneText", defaultStr(getPropertyString("dropzoneText"),
                 AppPluginUtil.getMessage("ExcelImport.dropzoneTextDefault", getClassName(), MESSAGES_PATH)));
@@ -194,7 +199,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
     /**
      * Builds the JSON config consumed by excel-import-lib.js.
      */
-    protected String buildClientConfig() {
+    protected String buildClientConfig(FormData formData) {
         JSONObject cfg = new JSONObject();
         try {
             List<Map<String, String>> columns = getColumns();
@@ -267,7 +272,15 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             messages.put("willImport", customMsg("msgWillImport", "ExcelImport.info.willImport"));
             messages.put("reportButton", customMsg("msgReportButton", "ExcelImport.report.button"));
             messages.put("reportReason", customMsg("msgReportReason", "ExcelImport.report.reason"));
+            messages.put("scriptRows", customMsg("msgScriptRows", "ExcelImport.err.scriptRows"));
             cfg.put("messages", messages);
+
+            if (formData != null && formData.getRequestParameter(FormUtil.getElementParameterName(this)) != null) {
+                ScriptResult sr = getScriptResult(formData);
+                if (sr != null && !sr.isEmpty()) {
+                    cfg.put("scriptErrors", sr.toJson());
+                }
+            }
         } catch (Exception e) {
             LogUtil.error(getClassName(), e, "Error building client config");
         }
@@ -445,7 +458,13 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         // but per-row failures below no longer block the submission -- those rows are simply dropped
         // in formatData(). The only remaining block is a "required" import that ends up with no valid
         // row at all.
+        ScriptResult scriptResult = getScriptResult(formData);
+
         if (isSkipInvalid()) {
+            if (scriptResult != null && !scriptResult.fileErrors.isEmpty()) {
+                formData.addFormError(fieldId, join(scriptResult.fileErrors, "\n"));
+                return false;
+            }
             if (required) {
                 Set<Integer> skip = computeInvalidRowIndexes(arr, columns, caseSensitive, formData);
                 if (arr.length() - skip.size() <= 0) {
@@ -541,6 +560,13 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                             join(keyHeaders, " + "), join(existingDupRows, ", ")));
                 }
             }
+        }
+
+        if (scriptResult != null) {
+            if (!scriptResult.rowErrors.isEmpty()) {
+                clientDetectableError = true;
+            }
+            serverErrors.addAll(scriptResult.fileErrors);
         }
 
         List<String> errors = new ArrayList<String>();
@@ -708,7 +734,174 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             }
         }
 
+        ScriptResult scriptResult = getScriptResult(formData);
+        if (scriptResult != null) {
+            invalid.addAll(scriptResult.rowErrors.keySet());
+        }
+
         return invalid;
+    }
+
+    private FormData scriptFormData;
+    private String scriptValue;
+    private ScriptResult scriptResult;
+
+    protected ScriptResult getScriptResult(FormData formData) {
+        String script = getPropertyString("validationScript");
+        if (script == null || script.trim().isEmpty() || formData == null) {
+            return null;
+        }
+        String value = FormUtil.getElementPropertyValue(this, formData);
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        if (formData == scriptFormData && value.equals(scriptValue)) {
+            return scriptResult;
+        }
+
+        List<Map<String, String>> columns = getColumns();
+        boolean caseSensitive = "true".equalsIgnoreCase(getPropertyString("caseSensitiveHeaders"));
+        ScriptResult result = null;
+        try {
+            JSONArray arr = new JSONArray(value);
+            JSONObject first = arr.optJSONObject(0);
+            boolean structureOk = first != null;
+            for (Map<String, String> col : columns) {
+                structureOk = structureOk && hasKey(first, col.get("excelHeader"), caseSensitive);
+            }
+            if (structureOk) {
+                FormRowSet rows = new FormRowSet();
+                rows.setMultiRow(true);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject obj = arr.getJSONObject(i);
+                    FormRow row = new FormRow();
+                    for (Map<String, String> col : columns) {
+                        String header = col.get("excelHeader");
+                        String key = col.get("fieldId").isEmpty() ? header : col.get("fieldId");
+                        row.setProperty(key, coerce(getCell(obj, header, caseSensitive), col));
+                    }
+                    rows.add(row);
+                }
+                Map<String, Object> props = new HashMap<String, Object>();
+                props.put("element", this);
+                props.put("rows", rows);
+                props.put("formData", formData);
+                result = new ScriptResult();
+                Object out = AppPluginUtil.executeScript(script, props);
+                if (out == null) {
+                    LogUtil.warn(getClassName(), "Validation script failed or returned nothing; blocking the import");
+                    out = Boolean.FALSE;
+                }
+                collectScriptResult(out, result, rows.size(), columns, caseSensitive);
+            }
+        } catch (Exception e) {
+            LogUtil.error(getClassName(), e, "Error preparing rows for the validation script");
+        }
+
+        scriptFormData = formData;
+        scriptValue = value;
+        scriptResult = result;
+        return result;
+    }
+
+    @SuppressWarnings("rawtypes")
+    protected void collectScriptResult(Object out, ScriptResult result, int rowCount,
+            List<Map<String, String>> columns, boolean caseSensitive) {
+        if (Boolean.TRUE.equals(out)) {
+            return;
+        }
+        String invalidMsg = customMsg("msgInvalidData", "ExcelImport.err.invalidData");
+        if (Boolean.FALSE.equals(out)) {
+            result.fileErrors.add(invalidMsg);
+            return;
+        }
+        Collection items;
+        if (out instanceof Collection) {
+            items = (Collection) out;
+        } else if (out instanceof Object[]) {
+            items = Arrays.asList((Object[]) out);
+        } else {
+            items = Collections.singletonList(out);
+        }
+        for (Object item : items) {
+            if (item == null) {
+                continue;
+            }
+            if (!(item instanceof Map)) {
+                String text = scriptText(item);
+                if (!text.isEmpty()) {
+                    result.fileErrors.add(text);
+                }
+                continue;
+            }
+            Map m = (Map) item;
+            String message = scriptText(m.get("message"));
+            if (message.isEmpty()) {
+                message = invalidMsg;
+            }
+            int row = (int) parseDouble(m.get("row") == null ? null : m.get("row").toString(), 0);
+            if (row < 1 || row > rowCount) {
+                result.fileErrors.add(message);
+                continue;
+            }
+            String header = resolveHeader(m.get("column") == null ? "" : m.get("column").toString().trim(),
+                    columns, caseSensitive);
+            List<String[]> list = result.rowErrors.get(row - 1);
+            if (list == null) {
+                list = new ArrayList<String[]>();
+                result.rowErrors.put(row - 1, list);
+            }
+            list.add(new String[]{header, message});
+        }
+    }
+
+    protected String scriptText(Object o) {
+        String s = o == null ? "" : o.toString().trim();
+        return s.isEmpty() ? s : AppUtil.processHashVariable(s, null, null, null);
+    }
+
+    protected static String resolveHeader(String column, List<Map<String, String>> columns, boolean caseSensitive) {
+        if (column.isEmpty()) {
+            return "";
+        }
+        for (Map<String, String> col : columns) {
+            String header = col.get("excelHeader");
+            if (caseSensitive ? header.equals(column) : header.equalsIgnoreCase(column)) {
+                return header;
+            }
+        }
+        for (Map<String, String> col : columns) {
+            if (column.equalsIgnoreCase(col.get("fieldId"))) {
+                return col.get("excelHeader");
+            }
+        }
+        return "";
+    }
+
+    protected static class ScriptResult {
+        final List<String> fileErrors = new ArrayList<String>();
+        final Map<Integer, List<String[]>> rowErrors = new TreeMap<Integer, List<String[]>>();
+
+        boolean isEmpty() {
+            return fileErrors.isEmpty() && rowErrors.isEmpty();
+        }
+
+        JSONObject toJson() {
+            JSONObject json = new JSONObject();
+            json.put("file", new JSONArray(fileErrors));
+            JSONArray rows = new JSONArray();
+            for (Map.Entry<Integer, List<String[]>> e : rowErrors.entrySet()) {
+                for (String[] err : e.getValue()) {
+                    JSONObject o = new JSONObject();
+                    o.put("row", e.getKey());
+                    o.put("column", err[0]);
+                    o.put("message", err[1]);
+                    rows.put(o);
+                }
+            }
+            json.put("rows", rows);
+            return json;
+        }
     }
 
     @Override

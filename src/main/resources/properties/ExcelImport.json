@@ -182,6 +182,13 @@
                 "label": "@@ExcelImport.csvQuote@@",
                 "description": "@@ExcelImport.csvQuoteDesc@@",
                 "type": "textfield"
+            },
+            {
+                "name": "validationScript",
+                "label": "@@ExcelImport.validationScript@@",
+                "description": "@@ExcelImport.validationScriptDesc@@",
+                "type": "codeeditor",
+                "mode": "java"
             }
         ]
     },
@@ -474,6 +481,12 @@
                 "name": "msgReportReason",
                 "label": "@@ExcelImport.msg.reportReason@@",
                 "description": "@@ExcelImport.report.reason@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgScriptRows",
+                "label": "@@ExcelImport.msg.scriptRows@@",
+                "description": "@@ExcelImport.err.scriptRows@@",
                 "type": "textfield"
             }
         ]

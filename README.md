@@ -28,6 +28,7 @@ anything is written.
   - [4. Error messages](#4-error-messages)
 - [Storage model](#storage-model)
 - [Validation](#validation)
+  - [Validation script](#validation-script)
 - [Internationalisation](#internationalisation)
 - [Project structure](#project-structure)
 - [Developer notes](#developer-notes)
@@ -197,6 +198,7 @@ Properties are grouped into four tabs.
 | **Case-sensitive headers** | When unchecked (default), Excel headers are matched case-insensitively. |
 | **CSV delimiter** | `.csv` only. Column separator character (e.g. `;` or `,`). Enter `\t` or `tab` for a tab. Blank = auto-detect. Ignored for `.xlsx`/`.xls`. |
 | **CSV quote character** | `.csv` only. Character wrapping values that contain the delimiter or a line break (e.g. `'`). Blank = the default double-quote (`"`). Ignored for `.xlsx`/`.xls`. |
+| **Validation script (BeanShell)** | Optional custom rules (cross-column, cross-row, lookups) run on submit. See [Validation script](#validation-script). |
 
 #### Column type coercion & cleansing
 
@@ -259,7 +261,8 @@ default from the resource bundle when left blank:
 `msgFileTooLarge`, `msgRowsValid`, `msgParsing` (spinner label while reading/parsing),
 `msgRendering` (progress label while the preview streams in; `{0}` rendered rows, `{1}` total),
 `msgWillImport` (skip-invalid summary; `{0}` valid, `{1}` total, `{2}` skipped), `msgReportButton`
-(rejected-rows download button label), `msgReportReason` (the report's *Reason* column header).
+(rejected-rows download button label), `msgReportReason` (the report's *Reason* column header),
+`msgScriptRows` (validation-script row errors; `{0}` message, `{1}` rows).
 
 Messages support positional placeholders (`{0}`, `{1}`) — e.g. the missing-columns list, the
 offending column/rows, or the valid/total row counts.
@@ -322,6 +325,86 @@ as an `.xlsx` report), while `ExcelImport.formatData()` re-computes the same ski
 (`computeInvalidRowIndexes`) and stores only the surviving rows. Existing-duplicate detection needs
 a table query, so it runs **server-side only** — those rows are skipped but do not appear in the
 browser report.
+
+### Validation script
+
+The **Validation script** property (Configuration tab) holds an optional BeanShell script for rules
+the per-column options cannot express — e.g. *"if the IP is IPv4, the mask must be ≤ 32"*, *"end
+date after start date"*, *"each group must total 100"*, *"code must exist in a reference table"*.
+
+It runs **server-side on submit**, after the structural checks pass, with these variables:
+
+| Variable | Content |
+|----------|---------|
+| `rows` | `FormRowSet` of **all** file rows, in file order, coerced. Each `FormRow` is keyed by the column's **field ID** (or its **Excel header** when the column has no field ID). Row number = position + 1, same as the preview `#`. |
+| `element` | This Excel Import element. |
+| `formData` | The current `FormData`. |
+
+Return value:
+
+| Return | Effect |
+|--------|--------|
+| `true` / empty list / empty String | Valid. |
+| `false`, `null`, no `return`, or a script exception | Blocking generic error (`msgInvalidData`), logged. Fails closed. |
+| `String` | Blocking error shown verbatim (file-level). |
+| `List<Map>` of `{row, column, message}` | Per-row errors. `row` = 1-based file row; `column` = Excel header or field ID (optional — omit to flag the whole row); `message` = text (`#i18n.key#` supported). An entry without a valid `row` is a file-level error. |
+
+Behaviour:
+
+- **Normal mode** — any error blocks the submit. On the reload, the preview highlights the flagged
+  cells/rows and the error box lists each message with its rows, like the built-in checks.
+- **Skip-invalid mode** — flagged rows are skipped (and appear in the rejected-rows report); a
+  file-level error (String / `false` / entry without `row`) still blocks.
+- The script does not run in the browser: its errors appear only after a submit. In skip-invalid
+  mode a successful submit drops the flagged rows silently.
+- Validate the `rows` variable, not the target table — the rows are not stored yet.
+
+Example:
+
+```java
+import java.util.*;
+import org.joget.apps.form.model.FormRow;
+
+List errors = new ArrayList();
+int n = 0;
+for (FormRow row : rows) {
+    n++;
+    String start = row.getProperty("startDate");
+    String end = row.getProperty("endDate");
+    if (start != null && end != null && end.compareTo(start) < 0) {
+        Map e = new HashMap();
+        e.put("row", n);
+        e.put("column", "endDate");
+        e.put("message", "End date must be after start date");
+        errors.add(e);
+    }
+}
+return errors;
+```
+
+#### Prompt for an AI to write the script
+
+Paste this to an AI assistant, then describe your rules and columns:
+
+```text
+Write a Joget DX 8 BeanShell script for the "Validation script" of the Excel Import plugin.
+Available variables: `rows` (org.joget.apps.form.model.FormRowSet, all file rows in file order;
+read cells with row.getProperty("<fieldId>")), `element`, `formData`.
+Rules:
+- Validate only the `rows` variable; do not query the target table for the imported rows
+  (they are not stored yet). Querying other reference tables is fine.
+- Row number = 1-based position in `rows`.
+- Always end with an explicit return. Return `true` when everything is valid (null or no
+  return is treated as a failure).
+- Return a String only for a single blocking error that is not tied to a row.
+- Otherwise return a java.util.List of java.util.Map, one per problem, with keys:
+  "row" (Integer, 1-based), "column" (the field ID to highlight, or omit for the whole row),
+  "message" (short user-facing text, same text for the same kind of problem so rows group together).
+- Use plain Java syntax compatible with BeanShell (no generics in declarations, no lambdas,
+  declare helper methods before use), import every class used, end with `return ...;`.
+My columns (field IDs): <list>
+My rules: <describe>
+```
 
 ---
 

@@ -61,6 +61,11 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
   ones); existing-duplicate detection is **server-only** (needs a table query) so it never appears
   in the browser report. `selfValidate()` in skip mode still hard-blocks structural errors (bad
   JSON, missing header column) and a `required` import that yields zero valid rows.
+- **Validation script is server-only.** `getScriptResult()` runs the BeanShell `validationScript`
+  once per submission (cached on the `FormData` + value), feeds `selfValidate()`,
+  `computeInvalidRowIndexes()` and, on a reload, `buildClientConfig()` → `scriptErrors`, which
+  `process()` in the JS merges into the preview. DX 8's `executeScript` returns `null` on an
+  exception, so `null` is treated as a failure (fail closed).
 - **Binder instance caching.** Joget keys the `formatData()` row set by the exact binder
   instance returned from `getStoreBinder()`, then looks it up again to call `store()`. The
   element must return a **cached** binder instance, not a fresh one each call.
