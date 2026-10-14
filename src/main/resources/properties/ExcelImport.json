@@ -16,48 +16,6 @@
                 "type": "textfield"
             },
             {
-                "name": "required",
-                "label": "@@ExcelImport.required@@",
-                "description": "@@ExcelImport.requiredDesc@@",
-                "type": "checkbox",
-                "value": "",
-                "options": [
-                    {
-                        "value": "true",
-                        "label": ""
-                    }
-                ]
-            },
-            {
-                "name": "skipInvalidRows",
-                "label": "@@ExcelImport.skipInvalidRows@@",
-                "description": "@@ExcelImport.skipInvalidRowsDesc@@",
-                "type": "checkbox",
-                "value": "",
-                "options": [
-                    {
-                        "value": "true",
-                        "label": ""
-                    }
-                ]
-            },
-            {
-                "name": "errorReportDownload",
-                "label": "@@ExcelImport.errorReportDownload@@",
-                "description": "@@ExcelImport.errorReportDownloadDesc@@",
-                "type": "checkbox",
-                "value": "true",
-                "options": [
-                    {
-                        "value": "true",
-                        "label": ""
-                    }
-                ],
-                "control_field": "skipInvalidRows",
-                "control_value": "true",
-                "control_use_regex": "false"
-            },
-            {
                 "name": "columns",
                 "label": "@@ExcelImport.columns@@",
                 "description": "@@ExcelImport.columnsDesc@@",
@@ -182,6 +140,82 @@
                 "label": "@@ExcelImport.csvQuote@@",
                 "description": "@@ExcelImport.csvQuoteDesc@@",
                 "type": "textfield"
+            }
+        ]
+    },
+    {
+        "title": "@@ExcelImport.validation@@",
+        "properties": [
+            {
+                "name": "required",
+                "label": "@@ExcelImport.required@@",
+                "description": "@@ExcelImport.requiredDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
+                "name": "skipInvalidRows",
+                "label": "@@ExcelImport.skipInvalidRows@@",
+                "description": "@@ExcelImport.skipInvalidRowsDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
+                "name": "errorReportDownload",
+                "label": "@@ExcelImport.errorReportDownload@@",
+                "description": "@@ExcelImport.errorReportDownloadDesc@@",
+                "type": "checkbox",
+                "value": "true",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ],
+                "control_field": "skipInvalidRows",
+                "control_value": "true",
+                "control_use_regex": "false"
+            },
+            {
+                "name": "minRows",
+                "label": "@@ExcelImport.minRows@@",
+                "description": "@@ExcelImport.minRowsDesc@@",
+                "type": "textfield",
+                "regex_validation": "^[0-9]*$",
+                "validation_message": "@@ExcelImport.invalidNumber@@"
+            },
+            {
+                "name": "maxRows",
+                "label": "@@ExcelImport.maxRows@@",
+                "description": "@@ExcelImport.maxRowsDesc@@",
+                "type": "textfield",
+                "regex_validation": "^[0-9]*$",
+                "validation_message": "@@ExcelImport.invalidNumber@@"
+            },
+            {
+                "name": "checkExistingDuplicates",
+                "label": "@@ExcelImport.checkExistingDuplicates@@",
+                "description": "@@ExcelImport.checkExistingDuplicatesDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
             },
             {
                 "name": "validationScript",
@@ -294,19 +328,6 @@
                 "control_field": "deleteExisting",
                 "control_value": "true",
                 "control_use_regex": "false"
-            },
-            {
-                "name": "checkExistingDuplicates",
-                "label": "@@ExcelImport.checkExistingDuplicates@@",
-                "description": "@@ExcelImport.checkExistingDuplicatesDesc@@",
-                "type": "checkbox",
-                "value": "",
-                "options": [
-                    {
-                        "value": "true",
-                        "label": ""
-                    }
-                ]
             }
         ]
     },
@@ -427,6 +448,18 @@
                 "name": "msgNotAllowed",
                 "label": "@@ExcelImport.msg.notAllowed@@",
                 "description": "@@ExcelImport.err.notAllowed@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgMinRows",
+                "label": "@@ExcelImport.msg.minRows@@",
+                "description": "@@ExcelImport.err.minRows@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgMaxRows",
+                "label": "@@ExcelImport.msg.maxRows@@",
+                "description": "@@ExcelImport.err.maxRows@@",
                 "type": "textfield"
             },
             {

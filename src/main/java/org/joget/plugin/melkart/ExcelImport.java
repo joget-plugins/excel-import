@@ -249,6 +249,8 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             cfg.put("csvQuote", getPropertyStringOrDefault("csvQuote", ""));
             cfg.put("required", "true".equalsIgnoreCase(getPropertyString("required")));
             cfg.put("maxFileSizeMB", parseDouble(getPropertyString("maxFileSizeMB"), 5));
+            cfg.put("minRows", getRowLimit("minRows"));
+            cfg.put("maxRows", getRowLimit("maxRows"));
             cfg.put("previewHeight", defaultStr(getPropertyString("previewHeight"), "400"));
             cfg.put("showPreview", !"true".equalsIgnoreCase(getPropertyString("hidePreview")));
             // Skip-invalid mode: import valid rows and report the rejected ones instead of blocking.
@@ -263,6 +265,8 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             messages.put("pattern", customMsg("msgPattern", "ExcelImport.err.pattern"));
             messages.put("range", customMsg("msgRange", "ExcelImport.err.range"));
             messages.put("notAllowed", customMsg("msgNotAllowed", "ExcelImport.err.notAllowed"));
+            messages.put("minRows", customMsg("msgMinRows", "ExcelImport.err.minRows"));
+            messages.put("maxRows", customMsg("msgMaxRows", "ExcelImport.err.maxRows"));
             messages.put("emptyFile", customMsg("msgEmptyFile", "ExcelImport.err.emptyFile"));
             messages.put("readError", customMsg("msgReadError", "ExcelImport.err.readError"));
             messages.put("fileTooLarge", customMsg("msgFileTooLarge", "ExcelImport.err.fileTooLarge"));
@@ -453,6 +457,13 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         }
         if (!missingHeaders.isEmpty()) {
             // Client-detectable structural error: the browser already names the missing headers.
+            formData.addFormError(fieldId, invalidMsg);
+            return false;
+        }
+
+        int minRows = getRowLimit("minRows");
+        int maxRows = getRowLimit("maxRows");
+        if ((minRows > 0 && arr.length() < minRows) || (maxRows > 0 && arr.length() > maxRows)) {
             formData.addFormError(fieldId, invalidMsg);
             return false;
         }
@@ -1556,5 +1567,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         } catch (NumberFormatException e) {
             return def;
         }
+    }
+
+    protected int getRowLimit(String propName) {
+        return (int) Math.max(0, parseDouble(getPropertyString(propName), 0));
     }
 }

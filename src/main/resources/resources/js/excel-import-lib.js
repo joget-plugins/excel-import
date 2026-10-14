@@ -469,6 +469,14 @@
         var scriptErrors = file ? null : this.config.scriptErrors;
         this.config.scriptErrors = null;
         var blocking = false;
+        var minRows = this.config.minRows || 0, maxRows = this.config.maxRows || 0;
+        if (minRows > 0 && rows.length < minRows) {
+            errors.push(this.msg("minRows", minRows, rows.length));
+            blocking = true;
+        } else if (maxRows > 0 && rows.length > maxRows) {
+            errors.push(this.msg("maxRows", maxRows, rows.length));
+            blocking = true;
+        }
         if (scriptErrors) {
             (scriptErrors.file || []).forEach(function (m) { errors.push(m); blocking = true; });
             var byMessage = {}, order = [];

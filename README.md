@@ -183,7 +183,7 @@ To uninstall, remove the bundle from **Manage Plugins**.
 
 ## Configuration reference
 
-Properties are grouped into four tabs.
+Properties are grouped into five tabs.
 
 ### 1. Configuration
 
@@ -191,14 +191,10 @@ Properties are grouped into four tabs.
 |----------|-------------|
 | **ID** | Element ID. Must match `^[a-zA-Z0-9_]+$`. |
 | **Label** | Optional label shown above the widget. |
-| **Required import** | Blocks submission if no valid file has been imported. |
-| **Skip invalid rows** | Import only the valid rows and skip the invalid ones instead of blocking the whole submission on any per-row error. Structural errors (unreadable file, missing mapped column) still block. With **Required import** on, the submission is blocked only if *no* valid row remains. |
-| **Offer a rejected-rows report** | Only used with **Skip invalid rows** (*on by default*). Shows a button to download an `.xlsx` report of the skipped rows with a *Reason* per row. Existing-duplicate rows are skipped server-side and are not listed in the browser report. |
 | **Columns / Mapping** | Grid mapping each Excel header to a target field. Columns: *Excel header*, *Field ID (target)*, *Type*, *Required*, *Unique key*, *Default value*, *Date format*, *Pattern (regex)*, *Minimum*, *Maximum*, *Allowed values*, *Hide from preview*. Blank field ID = preview-only (not stored). |
 | **Case-sensitive headers** | When unchecked (default), Excel headers are matched case-insensitively. |
 | **CSV delimiter** | `.csv` only. Column separator character (e.g. `;` or `,`). Enter `\t` or `tab` for a tab. Blank = auto-detect. Ignored for `.xlsx`/`.xls`. |
 | **CSV quote character** | `.csv` only. Character wrapping values that contain the delimiter or a line break (e.g. `'`). Blank = the default double-quote (`"`). Ignored for `.xlsx`/`.xls`. |
-| **Validation script (BeanShell)** | Optional custom rules (cross-column, cross-row, lookups) run on submit. See [Validation script](#validation-script). |
 
 #### Column type coercion & cleansing
 
@@ -226,7 +222,19 @@ preview and reported with the offending column and row numbers. Checks apply in 
 | **Minimum / Maximum** | Inclusive range. Only meaningful for **Number** and **Date** columns (shown when *Type* is one of those); numbers compare numerically, dates chronologically. A value that cannot be parsed for the type is not flagged — use a pattern for strict format enforcement. |
 | **Pattern (regex)** | The cell must match the regular expression. Matching is *partial* (like JS `RegExp.test`); anchor with `^…$` for a full-string match. An invalid configured regex is ignored. |
 
-### 2. Data storage
+### 2. Validation
+
+| Property | Description |
+|----------|-------------|
+| **Required import** | Blocks submission if no valid file has been imported. |
+| **Skip invalid rows** | Import only the valid rows and skip the invalid ones instead of blocking the whole submission on any per-row error. Structural errors (unreadable file, missing mapped column) still block. With **Required import** on, the submission is blocked only if *no* valid row remains. |
+| **Offer a rejected-rows report** | Only used with **Skip invalid rows** (*on by default*). Shows a button to download an `.xlsx` report of the skipped rows with a *Reason* per row. Existing-duplicate rows are skipped server-side and are not listed in the browser report. |
+| **Minimum rows** | Optional. Blocks the import when the file has fewer data rows than this (in skip-invalid mode too). |
+| **Maximum rows** | Optional. Blocks the import when the file has more data rows than this (in skip-invalid mode too). |
+| **Check existing duplicates** | Reject rows whose unique key already exists in the target table (excluding the current submission's own rows). |
+| **Validation script (BeanShell)** | Optional custom rules (cross-column, cross-row, lookups) run on submit. See [Validation script](#validation-script). |
+
+### 3. Data storage
 
 | Property | Description |
 |----------|-------------|
@@ -239,9 +247,8 @@ preview and reported with the offending column and row numbers. Checks apply in 
 | **Parent column value** | Optional. Value written to the parent column; hash variables are supported. Falls back to the current submission's primary key when blank. |
 | **Replace existing rows** | On submit, delete existing rows before saving the new ones (per the chosen strategy). *On by default.* |
 | **Replace strategy** | *By parent column* (delete rows linked to the parent value) or *By unique key(s)* (upsert: delete rows whose unique-key combination matches the imported rows). |
-| **Check existing duplicates** | Reject rows whose unique key already exists in the target table (excluding the current submission's own rows). |
 
-### 3. Display options
+### 4. Display options
 
 | Property | Description |
 |----------|-------------|
@@ -251,7 +258,7 @@ preview and reported with the offending column and row numbers. Checks apply in 
 | **Drop zone text** | Custom prompt text for the drop zone. |
 | **Full width** | Renders the drop zone across the full form width (`flex 0 0 100%`). Default off (behaves like a normal Joget field). |
 
-### 4. Error messages
+### 5. Error messages
 
 Every user-facing message can be overridden per element. Each falls back to its localised
 default from the resource bundle when left blank:
@@ -330,7 +337,7 @@ browser report.
 
 ### Validation script
 
-The **Validation script** property (Configuration tab) holds an optional BeanShell script for rules
+The **Validation script** property (Validation tab) holds an optional BeanShell script for rules
 the per-column options cannot express — e.g. *"if the IP is IPv4, the mask must be ≤ 32"*, *"end
 date after start date"*, *"each group must total 100"*, *"code must exist in a reference table"*.
 
