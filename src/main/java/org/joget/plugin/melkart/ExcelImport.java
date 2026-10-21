@@ -407,7 +407,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
 
     @Override
     public Boolean selfValidate(FormData formData) {
-        String fieldId = getPropertyString("id");
+        String fieldId = FormUtil.getElementParameterName(this);
         String value = FormUtil.getElementPropertyValue(this, formData);
         boolean required = "true".equalsIgnoreCase(getPropertyString("required"));
 
