@@ -225,6 +225,19 @@ Matching ignores case, surrounding spaces and accents. No match → *unknown ref
 more than one record → *ambiguous reference*. Both reject the row (or skip it in skip-invalid
 mode). Each reference column does one streamed scan of its table per submission.
 
+#### Directory (user / group / department) columns
+
+**Type = Directory** resolves the cell against Joget's directory (through `DirectoryManager`, so
+LDAP/custom directory plugins work too) and stores the entry's ID. Same server-side behavior and
+error messages as *Reference* columns (case/space/accent-insensitive, unknown and ambiguous values
+reject the row).
+
+| Entry type | Matched against | Stored |
+|------------|-----------------|--------|
+| **User** (default) | username, email, `First Last`, `Last First` | username |
+| **Group** | ID, name | group ID |
+| **Department** | ID, name (two departments with the same name in different organizations → ambiguous) | department ID |
+
 #### Auto-increment ID columns
 
 **Type = Auto-increment ID** fills the field like Joget's *ID Generator Field*: an app

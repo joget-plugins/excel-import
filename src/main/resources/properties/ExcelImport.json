@@ -54,7 +54,8 @@
                             { "value": "date", "label": "@@ExcelImport.col.type.date@@" },
                             { "value": "boolean", "label": "@@ExcelImport.col.type.boolean@@" },
                             { "value": "reference", "label": "@@ExcelImport.col.type.reference@@" },
-                            { "value": "autoId", "label": "@@ExcelImport.col.type.autoId@@" }
+                            { "value": "autoId", "label": "@@ExcelImport.col.type.autoId@@" },
+                            { "value": "directory", "label": "@@ExcelImport.col.type.directory@@" }
                         ]
                     },
                     {
@@ -148,6 +149,19 @@
                         "popup": "true",
                         "control_field": "type",
                         "control_value": "autoId"
+                    },
+                    {
+                        "key": "dirType",
+                        "label": "@@ExcelImport.col.dirType@@",
+                        "type": "select",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "directory",
+                        "options": [
+                            { "value": "user", "label": "@@ExcelImport.col.dirType.user@@" },
+                            { "value": "group", "label": "@@ExcelImport.col.dirType.group@@" },
+                            { "value": "department", "label": "@@ExcelImport.col.dirType.department@@" }
+                        ]
                     },
                     {
                         "key": "hideInPreview",

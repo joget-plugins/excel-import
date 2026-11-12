@@ -70,6 +70,8 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
   (same per-submission cache), adds unknown/ambiguous row errors to the `ScriptResult`, and fills
   `ScriptResult.resolved`; `formatData()` and `findExistingDuplicates()` swap the cell for the
   resolved id via `resolvedCell()`. The JS treats `reference` as plain text.
+  `directory` columns go through the same path (`isReference()` is true for both);
+  `lookupReferences()` dispatches them to `lookupDirectory()` (`DirectoryManager`).
 - **Auto-increment ID columns** (`autoId`) are exempt from the header check on both sides
   (`optionalHeaders` in the client config) and have required/unique forced off in `getColumns()`.
   `formatData()` calls `nextId()` per stored row; a counter failure clears the whole row set.

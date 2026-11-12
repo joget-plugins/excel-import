@@ -867,7 +867,11 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
     }
 
     protected static boolean isReference(Map<String, String> col) {
-        return "reference".equalsIgnoreCase(col.get("type"));
+        return "reference".equalsIgnoreCase(col.get("type")) || isDirectory(col);
+    }
+
+    protected static boolean isDirectory(Map<String, String> col) {
+        return "directory".equalsIgnoreCase(col.get("type"));
     }
 
     protected static boolean hasReferenceColumns(List<Map<String, String>> columns) {
@@ -924,6 +928,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
 
     // ponytail: full scan of the reference table per column; for very large tables add an indexed normalized column and switch to an IN (...) lookup
     protected Map<String, Set<String>> lookupReferences(Map<String, String> col, Set<String> targets) {
+        if (isDirectory(col)) {
+            return lookupDirectory(col, targets);
+        }
         String table = stripTablePrefix(col.get("refTable"));
         String match = col.get("refMatchColumn");
         String ret = defaultStr(col.get("refReturnColumn"), "id").trim();
@@ -944,21 +951,58 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             try (java.sql.ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String id = rs.getString(1);
-                    if (id == null || id.isEmpty()) {
-                        continue;
-                    }
-                    for (String candidate : refCandidates(id, rs.getString(2))) {
-                        String n = normalizeRef(candidate);
-                        if (targets.contains(n)) {
-                            hits.computeIfAbsent(n, k -> new HashSet<String>()).add(id);
-                        }
-                    }
+                    addHits(hits, targets, id, refCandidates(id, rs.getString(2)).toArray(new String[0]));
                 }
             }
             return hits;
         } catch (Exception e) {
             LogUtil.error(getClassName(), e, "Reference lookup failed: " + sql);
             return null;
+        }
+    }
+
+    // ponytail: loads the whole user/group/department list once per column; filter the directory query if a directory grows past ~100k entries
+    protected Map<String, Set<String>> lookupDirectory(Map<String, String> col, Set<String> targets) {
+        Map<String, Set<String>> hits = new HashMap<String, Set<String>>();
+        try {
+            org.joget.directory.model.service.DirectoryManager dm = (org.joget.directory.model.service.DirectoryManager)
+                    AppUtil.getApplicationContext().getBean("directoryManager");
+            String kind = defaultStr(col.get("dirType"), "user");
+            if ("group".equalsIgnoreCase(kind)) {
+                for (org.joget.directory.model.Group g : dm.getGroupList()) {
+                    addHits(hits, targets, g.getId(), g.getId(), g.getName());
+                }
+            } else if ("department".equalsIgnoreCase(kind)) {
+                for (org.joget.directory.model.Department d : dm.getDepartmentList()) {
+                    addHits(hits, targets, d.getId(), d.getId(), d.getName());
+                }
+            } else {
+                for (org.joget.directory.model.User u : dm.getUserList()) {
+                    String first = u.getFirstName() == null ? "" : u.getFirstName().trim();
+                    String last = u.getLastName() == null ? "" : u.getLastName().trim();
+                    addHits(hits, targets, u.getUsername(), u.getUsername(), u.getEmail(),
+                            (first + " " + last).trim(), (last + " " + first).trim());
+                }
+            }
+            return hits;
+        } catch (Exception e) {
+            LogUtil.error(getClassName(), e, "Directory lookup failed for column " + col.get("excelHeader"));
+            return null;
+        }
+    }
+
+    protected static void addHits(Map<String, Set<String>> hits, Set<String> targets, String id, String... candidates) {
+        if (id == null || id.isEmpty()) {
+            return;
+        }
+        for (String candidate : candidates) {
+            if (candidate == null || candidate.isEmpty()) {
+                continue;
+            }
+            String n = normalizeRef(candidate);
+            if (targets.contains(n)) {
+                hits.computeIfAbsent(n, k -> new HashSet<String>()).add(id);
+            }
         }
     }
 
@@ -1149,6 +1193,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     col.put("refMatchColumn", raw.get("refMatchColumn") != null ? raw.get("refMatchColumn").toString().trim() : "");
                     col.put("refReturnColumn", raw.get("refReturnColumn") != null ? raw.get("refReturnColumn").toString().trim() : "");
                     col.put("refFilter", raw.get("refFilter") != null ? raw.get("refFilter").toString() : "");
+                    col.put("dirType", raw.get("dirType") != null ? raw.get("dirType").toString().trim() : "");
                     col.put("idEnvVariable", raw.get("idEnvVariable") != null ? raw.get("idEnvVariable").toString().trim() : "");
                     col.put("idFormat", raw.get("idFormat") != null ? raw.get("idFormat").toString().trim() : "");
                     if (isAutoId(col)) {
