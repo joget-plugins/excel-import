@@ -225,6 +225,19 @@ Matching ignores case, surrounding spaces and accents. No match → *unknown ref
 more than one record → *ambiguous reference*. Both reject the row (or skip it in skip-invalid
 mode). Each reference column does one streamed scan of its table per submission.
 
+#### Auto-increment ID columns
+
+**Type = Auto-increment ID** fills the field like Joget's *ID Generator Field*: an app
+environment variable is incremented (with Joget's own row lock) and formatted. The column does not
+have to exist in the file; a non-empty cell (e.g. an already-stored ID on edit) is kept as-is.
+IDs are generated at store time, only for the rows actually stored, so invalid or skipped rows
+consume no number. *Required* and *Unique key* are ignored for this type.
+
+| Option | Effect |
+|--------|--------|
+| **Counter environment variable** | App environment variable holding the counter (`counter` by default); share it with an ID Generator Field to keep one sequence. |
+| **ID format** | `?` run = zero-padded number (`ID-??????` → `ID-000042`, the default). No `?` → number appended. |
+
 #### Per-column validation rules
 
 Each mapped column can also enforce optional constraints. They run in the same two-sided path

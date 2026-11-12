@@ -209,6 +209,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             JSONObject mapping = new JSONObject();
             JSONArray requiredColumns = new JSONArray();
             JSONArray uniqueColumns = new JSONArray();
+            JSONArray optionalHeaders = new JSONArray();
             JSONObject coercion = new JSONObject();
             JSONObject validation = new JSONObject();
             for (Map<String, String> col : columns) {
@@ -223,6 +224,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 }
                 if ("true".equalsIgnoreCase(col.get("uniqueKey"))) {
                     uniqueColumns.put(header);
+                }
+                if (isAutoId(col)) {
+                    optionalHeaders.put(header);
                 }
                 JSONObject rule = coercionRule(col);
                 if (rule != null) {
@@ -240,6 +244,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             cfg.put("mapping", mapping);
             cfg.put("requiredColumns", requiredColumns);
             cfg.put("uniqueColumns", uniqueColumns);
+            cfg.put("optionalHeaders", optionalHeaders);
             cfg.put("coercion", coercion);
             cfg.put("validation", validation);
             cfg.put("caseSensitive", "true".equalsIgnoreCase(getPropertyString("caseSensitiveHeaders")));
@@ -320,6 +325,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     ? computeInvalidRowIndexes(arr, columns, caseSensitive, formData)
                     : new HashSet<Integer>();
             ScriptResult sr = getScriptResult(formData);
+            AppDefinition appDef = AppUtil.getCurrentAppDefinition();
             for (int i = 0; i < arr.length(); i++) {
                 if (skip.contains(i)) {
                     continue;
@@ -332,12 +338,17 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     if (fieldId == null || fieldId.isEmpty()) {
                         continue;
                     }
-                    row.setProperty(fieldId, resolvedCell(coerce(getCell(obj, header, caseSensitive), col), col, sr));
+                    String cell = resolvedCell(coerce(getCell(obj, header, caseSensitive), col), col, sr);
+                    if (isAutoId(col) && cell.trim().isEmpty()) {
+                        cell = nextId(col, appDef);
+                    }
+                    row.setProperty(fieldId, cell);
                 }
                 rowSet.add(row);
             }
         } catch (Exception e) {
             LogUtil.error(getClassName(), e, "Error parsing imported Excel JSON");
+            rowSet.clear();
         }
         return rowSet;
     }
@@ -452,7 +463,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         JSONObject first = arr.optJSONObject(0);
         List<String> missingHeaders = new ArrayList<String>();
         for (Map<String, String> col : columns) {
-            if (!hasKey(first, col.get("excelHeader"), caseSensitive)) {
+            if (!isAutoId(col) && !hasKey(first, col.get("excelHeader"), caseSensitive)) {
                 missingHeaders.add(col.get("excelHeader"));
             }
         }
@@ -789,7 +800,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             JSONObject first = arr.optJSONObject(0);
             boolean structureOk = first != null;
             for (Map<String, String> col : columns) {
-                structureOk = structureOk && hasKey(first, col.get("excelHeader"), caseSensitive);
+                structureOk = structureOk && (isAutoId(col) || hasKey(first, col.get("excelHeader"), caseSensitive));
             }
             if (structureOk) {
                 result = new ScriptResult();
@@ -827,6 +838,32 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         scriptValue = value;
         scriptResult = result;
         return result;
+    }
+
+    protected static boolean isAutoId(Map<String, String> col) {
+        return "autoId".equalsIgnoreCase(col.get("type"));
+    }
+
+    // ponytail: one locked counter transaction per generated row (Joget's own mechanism); reserve a block in one transaction if large imports get slow
+    protected String nextId(Map<String, String> col, AppDefinition appDef) {
+        String env = defaultStr(col.get("idEnvVariable"), "counter");
+        String format = defaultStr(col.get("idFormat"), "ID-??????");
+        org.joget.apps.app.dao.EnvironmentVariableDao dao = (org.joget.apps.app.dao.EnvironmentVariableDao)
+                AppUtil.getApplicationContext().getBean("environmentVariableDao");
+        Integer count = dao.getIncreasedCounter(env, "Used for plugin: " + getName(), appDef);
+        if (count == null || count <= 0) {
+            throw new IllegalStateException("ID counter " + env + " could not be incremented");
+        }
+        return formatId(format, count);
+    }
+
+    protected static String formatId(String format, long count) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\?+").matcher(format);
+        if (!m.find()) {
+            return format + count;
+        }
+        String number = new java.text.DecimalFormat(m.group().replace('?', '0')).format(count);
+        return format.substring(0, m.start()) + number + format.substring(m.end());
     }
 
     protected static boolean isReference(Map<String, String> col) {
@@ -1112,6 +1149,12 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     col.put("refMatchColumn", raw.get("refMatchColumn") != null ? raw.get("refMatchColumn").toString().trim() : "");
                     col.put("refReturnColumn", raw.get("refReturnColumn") != null ? raw.get("refReturnColumn").toString().trim() : "");
                     col.put("refFilter", raw.get("refFilter") != null ? raw.get("refFilter").toString() : "");
+                    col.put("idEnvVariable", raw.get("idEnvVariable") != null ? raw.get("idEnvVariable").toString().trim() : "");
+                    col.put("idFormat", raw.get("idFormat") != null ? raw.get("idFormat").toString().trim() : "");
+                    if (isAutoId(col)) {
+                        col.put("required", "");
+                        col.put("uniqueKey", "");
+                    }
                     result.add(col);
                 }
             }

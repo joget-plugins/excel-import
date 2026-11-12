@@ -374,7 +374,8 @@
         this.coerceRows(rows);
 
         // 1. Header structure.
-        var missing = this.headers.filter(function (h) { return !self.hasHeader(rows[0], h); });
+        var optional = this.config.optionalHeaders || [];
+        var missing = this.headers.filter(function (h) { return optional.indexOf(h) < 0 && !self.hasHeader(rows[0], h); });
         if (missing.length) {
             errors.push(this.msg("missingHeaders", missing.join(", ")));
             this.showError(errors);
