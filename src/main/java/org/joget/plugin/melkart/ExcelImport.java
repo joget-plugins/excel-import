@@ -463,8 +463,12 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
 
         int minRows = getRowLimit("minRows");
         int maxRows = getRowLimit("maxRows");
-        if ((minRows > 0 && arr.length() < minRows) || (maxRows > 0 && arr.length() > maxRows)) {
-            formData.addFormError(fieldId, invalidMsg);
+        if (minRows > 0 && arr.length() < minRows) {
+            formData.addFormError(fieldId, fmt(customMsg("msgMinRows", "ExcelImport.err.minRows"), minRows, arr.length()));
+            return false;
+        }
+        if (maxRows > 0 && arr.length() > maxRows) {
+            formData.addFormError(fieldId, fmt(customMsg("msgMaxRows", "ExcelImport.err.maxRows"), maxRows, arr.length()));
             return false;
         }
 
@@ -1570,6 +1574,11 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
     }
 
     protected int getRowLimit(String propName) {
-        return (int) Math.max(0, parseDouble(getPropertyString(propName), 0));
+        String raw = getPropertyString(propName);
+        int limit = (int) Math.max(0, parseDouble(raw, 0));
+        if (raw != null && !raw.trim().isEmpty()) {
+            LogUtil.info(getClassName(), propName + " resolved to [" + raw + "] -> " + limit);
+        }
+        return limit;
     }
 }

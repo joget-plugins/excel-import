@@ -192,17 +192,13 @@
                 "name": "minRows",
                 "label": "@@ExcelImport.minRows@@",
                 "description": "@@ExcelImport.minRowsDesc@@",
-                "type": "textfield",
-                "regex_validation": "^[0-9]*$",
-                "validation_message": "@@ExcelImport.invalidNumber@@"
+                "type": "textfield"
             },
             {
                 "name": "maxRows",
                 "label": "@@ExcelImport.maxRows@@",
                 "description": "@@ExcelImport.maxRowsDesc@@",
-                "type": "textfield",
-                "regex_validation": "^[0-9]*$",
-                "validation_message": "@@ExcelImport.invalidNumber@@"
+                "type": "textfield"
             },
             {
                 "name": "checkExistingDuplicates",
