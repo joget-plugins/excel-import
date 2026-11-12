@@ -319,6 +319,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             Set<Integer> skip = isSkipInvalid()
                     ? computeInvalidRowIndexes(arr, columns, caseSensitive, formData)
                     : new HashSet<Integer>();
+            ScriptResult sr = getScriptResult(formData);
             for (int i = 0; i < arr.length(); i++) {
                 if (skip.contains(i)) {
                     continue;
@@ -331,7 +332,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     if (fieldId == null || fieldId.isEmpty()) {
                         continue;
                     }
-                    row.setProperty(fieldId, coerce(getCell(obj, header, caseSensitive), col));
+                    row.setProperty(fieldId, resolvedCell(coerce(getCell(obj, header, caseSensitive), col), col, sr));
                 }
                 rowSet.add(row);
             }
@@ -643,6 +644,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 return new ArrayList<String>();
             }
 
+            ScriptResult sr = getScriptResult(formData);
             List<String> dupRows = new ArrayList<String>();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject obj = arr.optJSONObject(i);
@@ -654,7 +656,8 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                         condition.append(" AND ");
                     }
                     condition.append("e.customProperties.").append(headerToField.get(header)).append(" = ?");
-                    params.add(coerce(getCell(obj, header, caseSensitive), headerToCol.get(header)));
+                    Map<String, String> keyCol = headerToCol.get(header);
+                    params.add(resolvedCell(coerce(getCell(obj, header, caseSensitive), keyCol), keyCol, sr));
                     firstCond = false;
                 }
                 // A row is only an existing duplicate when it collides under the same parent; the
@@ -766,7 +769,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
 
     protected ScriptResult getScriptResult(FormData formData) {
         String script = getPropertyString("validationScript");
-        if (script == null || script.trim().isEmpty() || formData == null) {
+        boolean hasScript = script != null && !script.trim().isEmpty();
+        List<Map<String, String>> columns = getColumns();
+        if ((!hasScript && !hasReferenceColumns(columns)) || formData == null) {
             return null;
         }
         String value = FormUtil.getElementPropertyValue(this, formData);
@@ -777,7 +782,6 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             return scriptResult;
         }
 
-        List<Map<String, String>> columns = getColumns();
         boolean caseSensitive = "true".equalsIgnoreCase(getPropertyString("caseSensitiveHeaders"));
         ScriptResult result = null;
         try {
@@ -788,6 +792,10 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 structureOk = structureOk && hasKey(first, col.get("excelHeader"), caseSensitive);
             }
             if (structureOk) {
+                result = new ScriptResult();
+                resolveReferences(arr, columns, caseSensitive, result);
+            }
+            if (structureOk && hasScript) {
                 FormRowSet rows = new FormRowSet();
                 rows.setMultiRow(true);
                 for (int i = 0; i < arr.length(); i++) {
@@ -804,7 +812,6 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 props.put("element", this);
                 props.put("rows", rows);
                 props.put("formData", formData);
-                result = new ScriptResult();
                 Object out = AppPluginUtil.executeScript(script, props);
                 if (out == null) {
                     LogUtil.warn(getClassName(), "Validation script failed or returned nothing; blocking the import");
@@ -820,6 +827,142 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         scriptValue = value;
         scriptResult = result;
         return result;
+    }
+
+    protected static boolean isReference(Map<String, String> col) {
+        return "reference".equalsIgnoreCase(col.get("type"));
+    }
+
+    protected static boolean hasReferenceColumns(List<Map<String, String>> columns) {
+        for (Map<String, String> col : columns) {
+            if (isReference(col)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    protected void resolveReferences(JSONArray arr, List<Map<String, String>> columns,
+            boolean caseSensitive, ScriptResult result) {
+        for (Map<String, String> col : columns) {
+            if (!isReference(col)) {
+                continue;
+            }
+            String header = col.get("excelHeader");
+            Map<String, List<Integer>> targets = new HashMap<String, List<Integer>>();
+            for (int i = 0; i < arr.length(); i++) {
+                String cell = coerce(getCell(arr.optJSONObject(i), header, caseSensitive), col);
+                if (cell.trim().isEmpty()) {
+                    continue;
+                }
+                targets.computeIfAbsent(normalizeRef(cell), k -> new ArrayList<Integer>()).add(i);
+            }
+            if (targets.isEmpty()) {
+                continue;
+            }
+            Map<String, Set<String>> hits = lookupReferences(col, targets.keySet());
+            if (hits == null) {
+                result.fileErrors.add(customMsg("msgInvalidData", "ExcelImport.err.invalidData"));
+                continue;
+            }
+            String notFound = fmt(customMsg("msgRefNotFound", "ExcelImport.err.refNotFound"), header);
+            String ambiguous = fmt(customMsg("msgRefAmbiguous", "ExcelImport.err.refAmbiguous"), header);
+            Map<String, String> resolved = new HashMap<String, String>();
+            for (Map.Entry<String, List<Integer>> e : targets.entrySet()) {
+                Set<String> ids = hits.get(e.getKey());
+                if (ids != null && ids.size() == 1) {
+                    resolved.put(e.getKey(), ids.iterator().next());
+                    continue;
+                }
+                String message = ids == null ? notFound : ambiguous;
+                for (Integer row : e.getValue()) {
+                    result.rowErrors.computeIfAbsent(row, k -> new ArrayList<String[]>()).add(new String[]{header, message});
+                }
+            }
+            result.resolved.put(header, resolved);
+        }
+    }
+
+    private static final java.util.regex.Pattern SQL_IDENT = java.util.regex.Pattern.compile("^[A-Za-z0-9_]+$");
+
+    // ponytail: full scan of the reference table per column; for very large tables add an indexed normalized column and switch to an IN (...) lookup
+    protected Map<String, Set<String>> lookupReferences(Map<String, String> col, Set<String> targets) {
+        String table = stripTablePrefix(col.get("refTable"));
+        String match = col.get("refMatchColumn");
+        String ret = defaultStr(col.get("refReturnColumn"), "id").trim();
+        String filter = col.get("refFilter").trim();
+        if (table == null || !SQL_IDENT.matcher(table).matches() || !SQL_IDENT.matcher(match).matches()
+                || !SQL_IDENT.matcher(ret).matches()) {
+            LogUtil.warn(getClassName(), "Invalid reference configuration for column " + col.get("excelHeader"));
+            return null;
+        }
+        String sql = "SELECT " + dbColumn(ret) + ", " + dbColumn(match) + " FROM app_fd_" + table
+                + (filter.isEmpty() ? "" : " WHERE " + filter);
+        Map<String, Set<String>> hits = new HashMap<String, Set<String>>();
+        javax.sql.DataSource ds = (javax.sql.DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
+        try (java.sql.Connection con = ds.getConnection();
+                java.sql.PreparedStatement ps = con.prepareStatement(sql,
+                        java.sql.ResultSet.TYPE_FORWARD_ONLY, java.sql.ResultSet.CONCUR_READ_ONLY)) {
+            ps.setFetchSize(1000);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String id = rs.getString(1);
+                    if (id == null || id.isEmpty()) {
+                        continue;
+                    }
+                    for (String candidate : refCandidates(id, rs.getString(2))) {
+                        String n = normalizeRef(candidate);
+                        if (targets.contains(n)) {
+                            hits.computeIfAbsent(n, k -> new HashSet<String>()).add(id);
+                        }
+                    }
+                }
+            }
+            return hits;
+        } catch (Exception e) {
+            LogUtil.error(getClassName(), e, "Reference lookup failed: " + sql);
+            return null;
+        }
+    }
+
+    protected static String dbColumn(String field) {
+        return "id".equalsIgnoreCase(field) ? "id" : "c_" + field;
+    }
+
+    protected static List<String> refCandidates(String id, String label) {
+        List<String> out = new ArrayList<String>();
+        out.add(id);
+        if (label == null) {
+            return out;
+        }
+        String s = label.trim();
+        if (s.startsWith("{")) {
+            try {
+                JSONObject json = new JSONObject(s);
+                for (String key : json.keySet()) {
+                    out.add(json.optString(key, ""));
+                }
+                return out;
+            } catch (Exception ignore) {
+                /* not JSON: match as plain text */
+            }
+        }
+        out.add(s);
+        return out;
+    }
+
+    protected static String normalizeRef(String v) {
+        String s = java.text.Normalizer.normalize(v.trim(), java.text.Normalizer.Form.NFD);
+        return s.replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    protected static String resolvedCell(String cell, Map<String, String> col, ScriptResult sr) {
+        if (sr == null || !isReference(col) || cell.trim().isEmpty()) {
+            return cell;
+        }
+        Map<String, String> map = sr.resolved.get(col.get("excelHeader"));
+        String id = map == null ? null : map.get(normalizeRef(cell));
+        return id == null ? cell : id;
     }
 
     @SuppressWarnings("rawtypes")
@@ -899,6 +1042,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
     protected static class ScriptResult {
         final List<String> fileErrors = new ArrayList<String>();
         final Map<Integer, List<String[]>> rowErrors = new TreeMap<Integer, List<String[]>>();
+        final Map<String, Map<String, String>> resolved = new HashMap<String, Map<String, String>>();
 
         boolean isEmpty() {
             return fileErrors.isEmpty() && rowErrors.isEmpty();
@@ -956,6 +1100,10 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     col.put("minValue", raw.get("minValue") != null ? raw.get("minValue").toString().trim() : "");
                     col.put("maxValue", raw.get("maxValue") != null ? raw.get("maxValue").toString().trim() : "");
                     col.put("allowedValues", raw.get("allowedValues") != null ? raw.get("allowedValues").toString() : "");
+                    col.put("refTable", raw.get("refTable") != null ? raw.get("refTable").toString().trim() : "");
+                    col.put("refMatchColumn", raw.get("refMatchColumn") != null ? raw.get("refMatchColumn").toString().trim() : "");
+                    col.put("refReturnColumn", raw.get("refReturnColumn") != null ? raw.get("refReturnColumn").toString().trim() : "");
+                    col.put("refFilter", raw.get("refFilter") != null ? raw.get("refFilter").toString() : "");
                     result.add(col);
                 }
             }

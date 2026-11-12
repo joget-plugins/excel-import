@@ -52,7 +52,8 @@
                             { "value": "", "label": "@@ExcelImport.col.type.text@@" },
                             { "value": "number", "label": "@@ExcelImport.col.type.number@@" },
                             { "value": "date", "label": "@@ExcelImport.col.type.date@@" },
-                            { "value": "boolean", "label": "@@ExcelImport.col.type.boolean@@" }
+                            { "value": "boolean", "label": "@@ExcelImport.col.type.boolean@@" },
+                            { "value": "reference", "label": "@@ExcelImport.col.type.reference@@" }
                         ]
                     },
                     {
@@ -98,6 +99,38 @@
                         "label": "@@ExcelImport.col.allowedValues@@",
                         "type": "textfield",
                         "popup": "true"
+                    },
+                    {
+                        "key": "refTable",
+                        "label": "@@ExcelImport.col.refTable@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
+                        "key": "refMatchColumn",
+                        "label": "@@ExcelImport.col.refMatchColumn@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
+                        "key": "refReturnColumn",
+                        "label": "@@ExcelImport.col.refReturnColumn@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
+                        "key": "refFilter",
+                        "label": "@@ExcelImport.col.refFilter@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
                     },
                     {
                         "key": "hideInPreview",
@@ -426,6 +459,18 @@
                 "name": "msgExistingDuplicate",
                 "label": "@@ExcelImport.msg.existingDuplicate@@",
                 "description": "@@ExcelImport.err.existingDuplicate@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgRefNotFound",
+                "label": "@@ExcelImport.msg.refNotFound@@",
+                "description": "@@ExcelImport.err.refNotFound@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgRefAmbiguous",
+                "label": "@@ExcelImport.msg.refAmbiguous@@",
+                "description": "@@ExcelImport.err.refAmbiguous@@",
                 "type": "textfield"
             },
             {

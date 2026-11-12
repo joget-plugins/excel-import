@@ -209,6 +209,22 @@ parsed for the requested type is left untouched (so the offending input stays vi
 | **Type = Boolean** | Maps `true/1/yes/y/oui/o/vrai/x/on` → `true` and `false/0/no/n/non/faux/off` → `false` (case-insensitive). |
 | **Default value** | Substituted when the cell is empty, then coerced like any other value. |
 
+#### Reference (lookup) columns
+
+**Type = Reference** resolves the cell against another form's table and stores the matched
+record's value (foreign key). Server-side only: errors show after submit, on the reloaded preview.
+
+| Option | Effect |
+|--------|--------|
+| **Reference table** | Form table name (`app_fd_` prefix optional). |
+| **Match field ID** | Field compared with the cell. A plain label, or a flat multilingual JSON label (`{en: 'Sales', fr: 'Ventes'}`, lenient syntax) where **every** language is compared. |
+| **Stored field ID** | Field whose value is stored (`id` by default). The cell may also contain this value directly, so an edited/reloaded import still resolves. |
+| **Filter** | Optional raw SQL `WHERE` clause (`c_` column names), e.g. `c_active = 'true'`. |
+
+Matching ignores case, surrounding spaces and accents. No match → *unknown reference*; matches on
+more than one record → *ambiguous reference*. Both reject the row (or skip it in skip-invalid
+mode). Each reference column does one streamed scan of its table per submission.
+
 #### Per-column validation rules
 
 Each mapped column can also enforce optional constraints. They run in the same two-sided path

@@ -66,6 +66,10 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
   `computeInvalidRowIndexes()` and, on a reload, `buildClientConfig()` → `scriptErrors`, which
   `process()` in the JS merges into the preview. DX 8's `executeScript` returns `null` on an
   exception, so `null` is treated as a failure (fail closed).
+- **Reference columns are server-only.** `resolveReferences()` runs inside `getScriptResult()`
+  (same per-submission cache), adds unknown/ambiguous row errors to the `ScriptResult`, and fills
+  `ScriptResult.resolved`; `formatData()` and `findExistingDuplicates()` swap the cell for the
+  resolved id via `resolvedCell()`. The JS treats `reference` as plain text.
 - **Binder instance caching.** Joget keys the `formatData()` row set by the exact binder
   instance returned from `getStoreBinder()`, then looks it up again to call `store()`. The
   element must return a **cached** binder instance, not a fresh one each call.
