@@ -936,16 +936,24 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             return out;
         }
         String s = label.trim();
-        if (s.startsWith("{")) {
-            try {
+        try {
+            if (s.startsWith("[")) {
+                JSONArray json = new JSONArray(s);
+                for (int i = 0; i < json.length(); i++) {
+                    JSONObject entry = json.optJSONObject(i);
+                    out.add(entry != null ? entry.optString("value", "") : json.optString(i, ""));
+                }
+                return out;
+            }
+            if (s.startsWith("{")) {
                 JSONObject json = new JSONObject(s);
                 for (String key : json.keySet()) {
                     out.add(json.optString(key, ""));
                 }
                 return out;
-            } catch (Exception ignore) {
-                /* not JSON: match as plain text */
             }
+        } catch (Exception ignore) {
+            /* not JSON: match as plain text */
         }
         out.add(s);
         return out;

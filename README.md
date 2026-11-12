@@ -217,7 +217,7 @@ record's value (foreign key). Server-side only: errors show after submit, on the
 | Option | Effect |
 |--------|--------|
 | **Reference table** | Form table name (`app_fd_` prefix optional). |
-| **Match field ID** | Field compared with the cell. A plain label, or a flat multilingual JSON label (`{en: 'Sales', fr: 'Ventes'}`, lenient syntax) where **every** language is compared. |
+| **Match field ID** | Field compared with the cell. A plain label, or a multilingual JSON label — an array `[{"locale":"fr","value":"Ventes"},…]` or a flat object `{en: 'Sales', fr: 'Ventes'}` where **every** language is compared. |
 | **Stored field ID** | Field whose value is stored (`id` by default). The cell may also contain this value directly, so an edited/reloaded import still resolves. |
 | **Filter** | Optional raw SQL `WHERE` clause (`c_` column names), e.g. `c_active = 'true'`. |
 
