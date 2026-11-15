@@ -212,6 +212,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             JSONArray optionalHeaders = new JSONArray();
             JSONObject coercion = new JSONObject();
             JSONObject validation = new JSONObject();
+            JSONObject references = new JSONObject();
             for (Map<String, String> col : columns) {
                 String header = col.get("excelHeader");
                 headers.put(header);
@@ -236,6 +237,19 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 if (vrule != null) {
                     validation.put(header, vrule);
                 }
+                if (isDirectory(col)) {
+                    JSONObject ref = new JSONObject();
+                    ref.put("type", "directory");
+                    ref.put("entryType", defaultStr(col.get("dirType"), "user"));
+                    references.put(header, ref);
+                } else if (isReference(col)) {
+                    JSONObject ref = new JSONObject();
+                    ref.put("type", "reference");
+                    ref.put("table", stripTablePrefix(col.get("refTable")));
+                    ref.put("matchField", col.get("refMatchColumn"));
+                    ref.put("storedField", defaultStr(col.get("refReturnColumn"), "id").trim());
+                    references.put(header, ref);
+                }
             }
 
             cfg.put("elementId", getPropertyString("id"));
@@ -247,6 +261,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             cfg.put("optionalHeaders", optionalHeaders);
             cfg.put("coercion", coercion);
             cfg.put("validation", validation);
+            cfg.put("references", references);
             cfg.put("caseSensitive", "true".equalsIgnoreCase(getPropertyString("caseSensitiveHeaders")));
             // CSV parsing overrides (ignored for .xlsx/.xls). Empty delimiter = auto-detect;
             // empty quote = the default double-quote.

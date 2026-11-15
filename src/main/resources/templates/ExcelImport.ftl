@@ -1,7 +1,7 @@
 <#assign base = "${request.contextPath}/plugin/org.joget.plugin.melkart.ExcelImport/">
 <link rel="stylesheet" type="text/css" href="${base}css/excel-import.css?v=${resourceVersion!}" />
 
-<div class="form-cell<#if element.properties.fullWidth! == 'true'> excel-import-fullwidth</#if>" data-ei-cell-id="${element.properties.id!}" ${elementMetaData!}>
+<div class="form-cell<#if element.properties.fullWidth! == 'true'> excel-import-fullwidth</#if>" data-ei-cell-id="${element.properties.id!}" data-ei-config="${(jsConfig!"{}")?html}" ${elementMetaData!}>
     <#if element.properties.label?? && element.properties.label?has_content>
         <label class="label" field-tooltip="${elementParamName!}">${element.properties.label} <span class="form-cell-validator">${decoration!}</span><#if error??> <span class="form-error-message">${error}</span></#if></label>
     <#elseif error??>

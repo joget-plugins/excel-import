@@ -146,7 +146,7 @@ mvn clean install
 The output is an OSGi bundle JAR under `target/`:
 
 ```
-target/excel-import-1.0.0.jar
+target/excel-import-1.1.0.jar
 ```
 
 > Tests are skipped by the build configuration (`skipTests=true`).
@@ -156,7 +156,7 @@ target/excel-import-1.0.0.jar
 ## Install
 
 1. In Joget, open **Settings → Manage Plugins**.
-2. Upload `target/excel-import-1.0.0.jar`.
+2. Upload `target/excel-import-1.1.0.jar`.
 3. The **Excel Import** element now appears in the Form Builder palette under the
    **Custom** category (spreadsheet icon).
 
@@ -508,6 +508,12 @@ excel-import/
   field cell) so it can span the full form width regardless of the field's column width.
 - The binder is intentionally **not** registered in the `Activator`, so it never shows up as a
   selectable binder in the form builder.
+- **Test contract** — the field cell carries the client config as HTML-escaped JSON in
+  `data-ei-config` (same object as the inline `var config`), read by the Joget DevTools live test
+  agent. Besides headers, rules and messages it holds `references`: per header,
+  `{type: "reference", table, matchField, storedField}` (table without `app_fd_`) or
+  `{type: "directory", entryType}`. The reference **Filter** is raw SQL and is never sent to the
+  page. Renaming these keys breaks that consumer.
 
 ---
 

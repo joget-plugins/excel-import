@@ -12,7 +12,7 @@ validation rules, storage model) — read it before changing behavior.
 ## Build
 
 ```bash
-mvn clean install        # → target/excel-import-1.0.0.jar (OSGi bundle)
+mvn clean install        # → target/excel-import-1.1.0.jar (OSGi bundle)
 ```
 
 - Java 8 (`source`/`target` 1.8). `wflow-core` 8.0-SNAPSHOT is `provided` and pulled from the
