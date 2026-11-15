@@ -146,7 +146,7 @@ mvn clean install
 The output is an OSGi bundle JAR under `target/`:
 
 ```
-target/excel-import-1.1.0.jar
+target/excel-import-1.2.0.jar
 ```
 
 > Tests are skipped by the build configuration (`skipTests=true`).
@@ -156,7 +156,7 @@ target/excel-import-1.1.0.jar
 ## Install
 
 1. In Joget, open **Settings → Manage Plugins**.
-2. Upload `target/excel-import-1.1.0.jar`.
+2. Upload `target/excel-import-1.2.0.jar`.
 3. The **Excel Import** element now appears in the Form Builder palette under the
    **Custom** category (spreadsheet icon).
 
@@ -514,6 +514,13 @@ excel-import/
   `{type: "reference", table, matchField, storedField}` (table without `app_fd_`) or
   `{type: "directory", entryType}`. The reference **Filter** is raw SQL and is never sent to the
   page. Renaming these keys breaks that consumer.
+  `messages` also carries the server-side texts (`refNotFound`, `refAmbiguous`,
+  `existingDuplicate`) and `checkExistingDuplicates` says whether existing records are checked.
+  When the element has reference / directory columns, `sampleUrl` is a nonce-protected service
+  (`PluginWebSupport`, `action=refValues`, nonce bound to app, version, form and element, 12 h)
+  answering `{header: [up to 5 values]}`: labels the import accepts, read with the same table,
+  match field and **Filter** as the import; directory columns give the current user's username,
+  their groups, or department ids. Test tools use it to build a valid file.
 
 ---
 

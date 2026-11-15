@@ -53,7 +53,7 @@ import org.json.JSONObject;
  * key across columns) is mirrored server-side in {@link #selfValidate(FormData)} and blocks
  * the submission on any error.</p>
  */
-public class ExcelImport extends Element implements FormBuilderPaletteElement, FormContainer {
+public class ExcelImport extends Element implements FormBuilderPaletteElement, FormContainer, org.joget.plugin.base.PluginWebSupport {
 
     private static final String RESOURCE_VERSION = Long.toString(System.currentTimeMillis());
 
@@ -300,7 +300,17 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             messages.put("chipRequired", customMsg("msgChipRequired", "ExcelImport.chip.required"));
             messages.put("chipInvalid", customMsg("msgChipInvalid", "ExcelImport.chip.invalid"));
             messages.put("chipDuplicate", customMsg("msgChipDuplicate", "ExcelImport.chip.duplicate"));
+            messages.put("refNotFound", customMsg("msgRefNotFound", "ExcelImport.err.refNotFound"));
+            messages.put("refAmbiguous", customMsg("msgRefAmbiguous", "ExcelImport.err.refAmbiguous"));
+            messages.put("existingDuplicate", customMsg("msgExistingDuplicate", "ExcelImport.err.existingDuplicate"));
             cfg.put("messages", messages);
+            cfg.put("checkExistingDuplicates", "true".equalsIgnoreCase(getPropertyString("checkExistingDuplicates")));
+            if (references.length() > 0) {
+                String sample = sampleServiceUrl();
+                if (sample != null) {
+                    cfg.put("sampleUrl", sample);
+                }
+            }
 
             if (formData != null && formData.getRequestParameter(FormUtil.getElementParameterName(this)) != null) {
                 ScriptResult sr = getScriptResult(formData);
@@ -312,6 +322,145 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             LogUtil.error(getClassName(), e, "Error building client config");
         }
         return cfg.toString();
+    }
+
+    //
+    // ---- Valid reference values for test tools (PluginWebSupport) ----
+    //
+
+    private static final int SAMPLE_SIZE = 5;
+
+    protected Form ownForm() {
+        Element e = getParent();
+        while (e != null && !(e instanceof Form)) {
+            e = e.getParent();
+        }
+        return (Form) e;
+    }
+
+    protected static String[] nonceAttributes(AppDefinition appDef, String formId, String elementId) {
+        return new String[]{"ExcelImportSample", appDef.getAppId(), appDef.getVersion().toString(), formId, elementId};
+    }
+
+    protected String sampleServiceUrl() {
+        AppDefinition appDef = AppUtil.getCurrentAppDefinition();
+        Form form = ownForm();
+        String formId = form != null ? form.getPropertyString("id") : "";
+        String elementId = getPropertyString("id");
+        if (appDef == null || formId.isEmpty() || elementId.isEmpty()) {
+            return null;
+        }
+        String nonce = org.joget.commons.util.SecurityUtil.generateNonce(nonceAttributes(appDef, formId, elementId), 12);
+        try {
+            return AppUtil.getRequestContextPath() + "/web/json/app/" + appDef.getAppId() + "/" + appDef.getVersion() + "/plugin/" + getClassName()
+                    + "/service?action=refValues&formId=" + java.net.URLEncoder.encode(formId, "UTF-8")
+                    + "&elementId=" + java.net.URLEncoder.encode(elementId, "UTF-8")
+                    + "&_nonce=" + java.net.URLEncoder.encode(nonce, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public void webService(javax.servlet.http.HttpServletRequest request, javax.servlet.http.HttpServletResponse response)
+            throws javax.servlet.ServletException, IOException {
+        AppDefinition appDef = AppUtil.getCurrentAppDefinition();
+        String formId = defaultStr(request.getParameter("formId"), "");
+        String elementId = defaultStr(request.getParameter("elementId"), "");
+        if (appDef == null || !"refValues".equals(request.getParameter("action"))
+                || !org.joget.commons.util.SecurityUtil.verifyNonce(request.getParameter("_nonce"), nonceAttributes(appDef, formId, elementId))) {
+            response.sendError(javax.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        org.joget.apps.app.dao.FormDefinitionDao dao = (org.joget.apps.app.dao.FormDefinitionDao)
+                AppUtil.getApplicationContext().getBean("formDefinitionDao");
+        org.joget.apps.app.model.FormDefinition def = dao.loadById(formId, appDef);
+        org.joget.apps.form.service.FormService fs = (org.joget.apps.form.service.FormService)
+                AppUtil.getApplicationContext().getBean("formService");
+        Element root = def != null ? fs.createElementFromJson(def.getJson()) : null;
+        Element el = root != null ? FormUtil.findElement(elementId, root, new FormData()) : null;
+        if (!(el instanceof ExcelImport)) {
+            response.sendError(javax.servlet.http.HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        response.setContentType("application/json; charset=UTF-8");
+        response.getWriter().write(((ExcelImport) el).sampleReferences().toString());
+    }
+
+    /** A few values each reference / directory column accepts: the same table, field and filter as the import. */
+    protected JSONObject sampleReferences() {
+        JSONObject out = new JSONObject();
+        for (Map<String, String> col : getColumns()) {
+            if (!isReference(col)) {
+                continue;
+            }
+            List<String> values = isDirectory(col) ? sampleDirectory(col) : sampleTable(col);
+            out.put(col.get("excelHeader"), new JSONArray(values));
+        }
+        return out;
+    }
+
+    protected List<String> sampleTable(Map<String, String> col) {
+        List<String> out = new ArrayList<String>();
+        String table = stripTablePrefix(col.get("refTable"));
+        String match = col.get("refMatchColumn");
+        String ret = defaultStr(col.get("refReturnColumn"), "id").trim();
+        String filter = col.get("refFilter").trim();
+        if (table == null || !SQL_IDENT.matcher(table).matches() || !SQL_IDENT.matcher(ret).matches()
+                || (!match.isEmpty() && !SQL_IDENT.matcher(match).matches())) {
+            return out;
+        }
+        String shown = match.isEmpty() ? ret : match;
+        String sql = "SELECT " + dbColumn(ret) + ", " + dbColumn(shown) + " FROM app_fd_" + table
+                + (filter.isEmpty() ? "" : " WHERE " + filter);
+        javax.sql.DataSource ds = (javax.sql.DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
+        try (java.sql.Connection con = ds.getConnection(); java.sql.PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setMaxRows(SAMPLE_SIZE * 4);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                while (rs.next() && out.size() < SAMPLE_SIZE) {
+                    List<String> c = refCandidates(rs.getString(1), rs.getString(2));
+                    String label = c.size() > 1 ? c.get(1) : c.get(0);
+                    if (label != null && !label.trim().isEmpty() && !out.contains(label.trim())) {
+                        out.add(label.trim());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            LogUtil.error(getClassName(), e, "Reference sample failed: " + sql);
+        }
+        return out;
+    }
+
+    protected List<String> sampleDirectory(Map<String, String> col) {
+        List<String> out = new ArrayList<String>();
+        try {
+            String username = ((org.joget.workflow.model.service.WorkflowUserManager) AppUtil.getApplicationContext()
+                    .getBean("workflowUserManager")).getCurrentUsername();
+            org.joget.directory.model.service.DirectoryManager dm = (org.joget.directory.model.service.DirectoryManager)
+                    AppUtil.getApplicationContext().getBean("directoryManager");
+            String kind = defaultStr(col.get("dirType"), "user");
+            if ("group".equalsIgnoreCase(kind)) {
+                Collection<org.joget.directory.model.Group> groups = dm.getGroupByUsername(username);
+                if (groups != null) {
+                    for (org.joget.directory.model.Group g : groups) {
+                        if (out.size() < SAMPLE_SIZE) {
+                            out.add(g.getId());
+                        }
+                    }
+                }
+            } else if ("department".equalsIgnoreCase(kind)) {
+                for (org.joget.directory.model.Department d : dm.getDepartmentList()) {
+                    if (out.size() < SAMPLE_SIZE) {
+                        out.add(d.getId());
+                    }
+                }
+            } else if (username != null && !"roleAnonymous".equals(username)) {
+                out.add(username);
+            }
+        } catch (Exception e) {
+            LogUtil.error(getClassName(), e, "Directory sample failed for column " + col.get("excelHeader"));
+        }
+        return out;
     }
 
     //
