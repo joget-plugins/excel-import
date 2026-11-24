@@ -239,6 +239,9 @@
 .excel-import-preview-block {
     flex: 0 0 100% !important;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    contain: inline-size;
 }
 
 .excel-import-preview .ei-scroll {
