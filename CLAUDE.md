@@ -12,7 +12,7 @@ validation rules, storage model) — read it before changing behavior.
 ## Build
 
 ```bash
-mvn clean install        # → target/excel-import-1.2.0.jar (OSGi bundle)
+mvn clean install        # → target/excel-import-1.3.0.jar (OSGi bundle)
 ```
 
 - Java 8 (`source`/`target` 1.8). `wflow-core` 8.0-SNAPSHOT is `provided` and pulled from the
@@ -75,6 +75,12 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
 - **Auto-increment ID columns** (`autoId`) are exempt from the header check on both sides
   (`optionalHeaders` in the client config) and have required/unique forced off in `getColumns()`.
   `formatData()` calls `nextId()` per stored row; a counter failure clears the whole row set.
+- **Secondary table split (1:1)** is server-only and opt-in: active only when `secondaryFormDefId` +
+  `secondaryForeignKey` are set (`getSecondaryFieldIds()` is empty otherwise, so all old paths are
+  unchanged). `formatData()` still emits every field; `ExcelImportBinder.store()` moves the
+  `secondary` columns into a child row with `FK = main row id`. Main-row deletes cascade via
+  `deleteSecondaryRows()`; `loadExistingAsJson()` merges them back. A unique key on a secondary
+  column disables the DB duplicate check / unique-key replace (HQL can only query one table).
 - **Binder instance caching.** Joget keys the `formatData()` row set by the exact binder
   instance returned from `getStoreBinder()`, then looks it up again to call `store()`. The
   element must return a **cached** binder instance, not a fresh one each call.

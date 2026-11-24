@@ -167,6 +167,11 @@
                         "key": "hideInPreview",
                         "label": "@@ExcelImport.col.hideInPreview@@",
                         "type": "checkbox"
+                    },
+                    {
+                        "key": "secondary",
+                        "label": "@@ExcelImport.col.secondary@@",
+                        "type": "checkbox"
                     }
                 ],
                 "labels": {
@@ -388,6 +393,20 @@
                 "control_field": "deleteExisting",
                 "control_value": "true",
                 "control_use_regex": "false"
+            },
+            {
+                "name": "secondaryFormDefId",
+                "label": "@@ExcelImport.secondaryFormDefId@@",
+                "description": "@@ExcelImport.secondaryFormDefIdDesc@@",
+                "type": "selectbox",
+                "options_ajax": "[CONTEXT_PATH]/web/json/console/app[APP_PATH]/forms/options"
+            },
+            {
+                "name": "secondaryForeignKey",
+                "label": "@@ExcelImport.secondaryForeignKey@@",
+                "description": "@@ExcelImport.secondaryForeignKeyDesc@@",
+                "type": "textfield",
+                "regex_validation": "^[A-Za-z0-9_]*$"
             }
         ]
     },

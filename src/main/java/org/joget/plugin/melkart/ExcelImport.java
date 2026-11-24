@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -532,13 +533,19 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 return "";
             }
             List<Map<String, String>> columns = getColumns();
+            Set<String> secondaryFields = getSecondaryFieldIds();
+            Map<String, FormRow> secondaryRows = secondaryFields.isEmpty()
+                    ? new HashMap<String, FormRow>() : findSecondaryRows(existing);
             JSONArray arr = new JSONArray();
             for (FormRow row : existing) {
+                FormRow secondary = secondaryRows.get(row.getId());
                 JSONObject obj = new JSONObject();
                 for (Map<String, String> col : columns) {
                     String header = col.get("excelHeader");
                     String fieldId = col.get("fieldId");
-                    String cell = row.getProperty(fieldId);
+                    String cell = secondaryFields.contains(fieldId)
+                            ? (secondary != null ? secondary.getProperty(fieldId) : null)
+                            : row.getProperty(fieldId);
                     obj.put(header, cell != null ? cell : "");
                 }
                 arr.put(obj);
@@ -575,6 +582,78 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         return formDataDao.find(target.formDefId, target.tableName,
                 " WHERE e.customProperties." + parentColumn + " = ?",
                 new Object[]{parentValue}, null, null, null, null);
+    }
+
+    protected String getSecondaryForeignKey() {
+        String fk = getPropertyString("secondaryForeignKey");
+        return (fk == null || !SQL_IDENT.matcher(fk.trim()).matches()) ? null : fk.trim();
+    }
+
+    protected StorageTarget resolveSecondaryTarget() {
+        String formDefId = getPropertyString("secondaryFormDefId");
+        if (formDefId == null || formDefId.trim().isEmpty() || getSecondaryForeignKey() == null) {
+            return null;
+        }
+        AppService appService = (AppService) AppUtil.getApplicationContext().getBean("appService");
+        return new StorageTarget(formDefId.trim(), appService.getFormTableName(AppUtil.getCurrentAppDefinition(), formDefId.trim()));
+    }
+
+    protected Set<String> getSecondaryFieldIds() {
+        Set<String> fields = new LinkedHashSet<String>();
+        if (resolveSecondaryTarget() == null) {
+            return fields;
+        }
+        for (Map<String, String> col : getColumns()) {
+            String fieldId = col.get("fieldId");
+            if ("true".equalsIgnoreCase(col.get("secondary")) && fieldId != null && !fieldId.isEmpty()
+                    && !"id".equalsIgnoreCase(fieldId)) {
+                fields.add(fieldId);
+            }
+        }
+        return fields;
+    }
+
+    protected Map<String, FormRow> findSecondaryRows(FormRowSet mainRows) {
+        Map<String, FormRow> result = new HashMap<String, FormRow>();
+        StorageTarget target = resolveSecondaryTarget();
+        if (target == null || mainRows == null || mainRows.isEmpty()) {
+            return result;
+        }
+        String fk = getSecondaryForeignKey();
+        List<String> ids = new ArrayList<String>();
+        for (FormRow row : mainRows) {
+            if (row.getId() != null && !row.getId().isEmpty()) {
+                ids.add(row.getId());
+            }
+        }
+        FormDataDao formDataDao = (FormDataDao) AppUtil.getApplicationContext().getBean("formDataDao");
+        for (int start = 0; start < ids.size(); start += 500) {
+            List<String> chunk = ids.subList(start, Math.min(start + 500, ids.size()));
+            StringBuilder in = new StringBuilder();
+            for (int i = 0; i < chunk.size(); i++) {
+                in.append(i == 0 ? "?" : ",?");
+            }
+            FormRowSet found = formDataDao.find(target.formDefId, target.tableName,
+                    " WHERE e.customProperties." + fk + " IN (" + in + ")", chunk.toArray(), null, null, null, null);
+            if (found != null) {
+                for (FormRow row : found) {
+                    result.put(row.getProperty(fk), row);
+                }
+            }
+        }
+        return result;
+    }
+
+    protected void deleteSecondaryRows(FormRowSet mainRows) {
+        Map<String, FormRow> rows = findSecondaryRows(mainRows);
+        if (rows.isEmpty()) {
+            return;
+        }
+        StorageTarget target = resolveSecondaryTarget();
+        FormRowSet toDelete = new FormRowSet();
+        toDelete.addAll(rows.values());
+        FormDataDao formDataDao = (FormDataDao) AppUtil.getApplicationContext().getBean("formDataDao");
+        formDataDao.delete(target.formDefId, target.tableName, toDelete);
     }
 
     //
@@ -804,9 +883,14 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             Map<String, String> headerToField = new LinkedHashMap<String, String>();
             Map<String, Map<String, String>> headerToCol = new LinkedHashMap<String, Map<String, String>>();
             List<String> storedUniqueHeaders = new ArrayList<String>();
+            Set<String> secondaryFields = getSecondaryFieldIds();
             for (Map<String, String> col : columns) {
                 if ("true".equalsIgnoreCase(col.get("uniqueKey"))) {
                     String fieldId = col.get("fieldId");
+                    if (secondaryFields.contains(fieldId)) {
+                        LogUtil.warn(getClassName(), "Unique key column " + fieldId + " is stored in the secondary table; existing-duplicate check skipped.");
+                        return new ArrayList<String>();
+                    }
                     if (fieldId != null && !fieldId.isEmpty()) {
                         headerToField.put(col.get("excelHeader"), fieldId);
                         headerToCol.put(col.get("excelHeader"), col);
@@ -1346,6 +1430,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     col.put("required", raw.get("required") != null ? raw.get("required").toString() : "");
                     col.put("uniqueKey", raw.get("uniqueKey") != null ? raw.get("uniqueKey").toString() : "");
                     col.put("hideInPreview", raw.get("hideInPreview") != null ? raw.get("hideInPreview").toString() : "");
+                    col.put("secondary", raw.get("secondary") != null ? raw.get("secondary").toString() : "");
                     col.put("type", raw.get("type") != null ? raw.get("type").toString().trim() : "");
                     col.put("defaultValue", raw.get("defaultValue") != null ? raw.get("defaultValue").toString() : "");
                     col.put("dateFormat", raw.get("dateFormat") != null ? raw.get("dateFormat").toString().trim() : "");

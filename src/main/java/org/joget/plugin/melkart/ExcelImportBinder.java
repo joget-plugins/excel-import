@@ -7,6 +7,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import org.joget.apps.app.service.AppService;
 import org.joget.apps.app.service.AppUtil;
@@ -121,6 +122,7 @@ public class ExcelImportBinder extends FormBinder implements FormStoreBinder, Fo
                             " WHERE e.customProperties." + parentColumn + " = ?",
                             new Object[]{parentValue}, null, null, null, null);
                     if (existing != null && !existing.isEmpty()) {
+                        ep.deleteSecondaryRows(existing);
                         formDataDao.delete(target.formDefId, target.tableName, existing);
                     }
                 } else {
@@ -129,13 +131,36 @@ public class ExcelImportBinder extends FormBinder implements FormStoreBinder, Fo
             }
 
             if (rows != null && !rows.isEmpty()) {
+                Set<String> secondaryFields = ep.getSecondaryFieldIds();
+                String secondaryFk = ep.getSecondaryForeignKey();
+                FormRowSet secondaryRows = new FormRowSet();
+                secondaryRows.setMultiRow(true);
                 for (FormRow row : rows) {
                     if (linkParent) {
                         row.setProperty(parentColumn, parentValue);
                     }
+                    if (!secondaryFields.isEmpty()) {
+                        if (row.getId() == null || row.getId().trim().isEmpty()) {
+                            row.setId(UuidGenerator.getInstance().getUuid());
+                        }
+                        FormRow secondary = new FormRow();
+                        secondary.setId(UuidGenerator.getInstance().getUuid());
+                        for (String field : secondaryFields) {
+                            if (row.containsKey(field)) {
+                                secondary.setProperty(field, row.getProperty(field));
+                                row.remove(field);
+                            }
+                        }
+                        secondary.setProperty(secondaryFk, row.getId());
+                        secondaryRows.add(secondary);
+                    }
                 }
                 AppService appService = (AppService) AppUtil.getApplicationContext().getBean("appService");
                 appService.storeFormData(target.formDefId, target.tableName, rows, null);
+                if (!secondaryRows.isEmpty()) {
+                    ExcelImport.StorageTarget secondaryTarget = ep.resolveSecondaryTarget();
+                    appService.storeFormData(secondaryTarget.formDefId, secondaryTarget.tableName, secondaryRows, null);
+                }
             }
         } catch (Exception e) {
             LogUtil.error(getClassName(), e, "Error storing Excel import rows to " + target.tableName);
@@ -186,9 +211,14 @@ public class ExcelImportBinder extends FormBinder implements FormStoreBinder, Fo
         }
         boolean scopeToParent = parentColumn != null && parentValue != null && !parentValue.isEmpty();
         List<String> uniqueFieldIds = new ArrayList<String>();
+        Set<String> secondaryFields = ep.getSecondaryFieldIds();
         for (Map<String, String> col : ep.getColumns()) {
             if ("true".equalsIgnoreCase(col.get("uniqueKey"))) {
                 String fieldId = col.get("fieldId");
+                if (secondaryFields.contains(fieldId)) {
+                    LogUtil.warn(getClassName(), "Unique key column " + fieldId + " is stored in the secondary table; replace-by-unique-keys skipped.");
+                    return;
+                }
                 if (fieldId != null && !fieldId.isEmpty()) {
                     uniqueFieldIds.add(fieldId);
                 }
@@ -223,6 +253,7 @@ public class ExcelImportBinder extends FormBinder implements FormStoreBinder, Fo
             }
         }
         if (!toDelete.isEmpty()) {
+            ep.deleteSecondaryRows(toDelete);
             formDataDao.delete(target.formDefId, target.tableName, toDelete);
         }
     }

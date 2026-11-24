@@ -146,7 +146,7 @@ mvn clean install
 The output is an OSGi bundle JAR under `target/`:
 
 ```
-target/excel-import-1.2.0.jar
+target/excel-import-1.3.0.jar
 ```
 
 > Tests are skipped by the build configuration (`skipTests=true`).
@@ -156,7 +156,7 @@ target/excel-import-1.2.0.jar
 ## Install
 
 1. In Joget, open **Settings → Manage Plugins**.
-2. Upload `target/excel-import-1.2.0.jar`.
+2. Upload `target/excel-import-1.3.0.jar`.
 3. The **Excel Import** element now appears in the Form Builder palette under the
    **Custom** category (spreadsheet icon).
 
@@ -172,7 +172,7 @@ To uninstall, remove the bundle from **Manage Plugins**.
    - **Excel header** — the exact header text in the spreadsheet.
    - **Field ID (target)** — the field to store it into (leave blank to preview only).
    - **Type** — optional coercion: *Text* (default), *Number*, *Date*, or *Boolean*.
-   - **Required / Unique key / Hide from preview** — per-column flags.
+   - **Required / Unique key / Hide from preview / Secondary table** — per-column flags.
    - **Default value / Date format** — optional cleansing applied before validation and storage.
      The **Date format** field only appears when **Type = Date**.
 4. Configure the **Data storage** tab (target, parent link, replace strategy).
@@ -289,6 +289,8 @@ preview and reported with the offending column and row numbers. Checks apply in 
 | **Parent column value** | Optional. Value written to the parent column; hash variables are supported. Falls back to the current submission's primary key when blank. |
 | **Replace existing rows** | On submit, delete existing rows before saving the new ones (per the chosen strategy). *On by default.* |
 | **Replace strategy** | *By parent column* (delete rows linked to the parent value) or *By unique key(s)* (upsert: delete rows whose unique-key combination matches the imported rows). |
+| **Secondary table form** | Optional. Columns flagged *Secondary table* in the mapping grid are stored in this form's table instead of the main target: one secondary record per imported row (1:1). |
+| **Secondary foreign key column** | Column of the secondary table that receives the id of the main record created for the same row. The split applies only when both secondary properties are set. Replacing main rows also deletes their secondary rows; on edit the preview merges both tables back. Unique-key columns must stay in the main table: if one is secondary, the existing-duplicate check and replace-by-unique-keys are skipped (logged). |
 
 ### 4. Display options
 
