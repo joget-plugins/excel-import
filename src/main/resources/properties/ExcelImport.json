@@ -177,6 +177,11 @@
                         "type": "checkbox"
                     },
                     {
+                        "key": "ignoreIfEmpty",
+                        "label": "@@ExcelImport.col.ignoreIfEmpty@@",
+                        "type": "checkbox"
+                    },
+                    {
                         "key": "secondary",
                         "label": "@@ExcelImport.col.secondary@@",
                         "type": "checkbox"
@@ -264,6 +269,36 @@
                 "control_field": "skipInvalidRows",
                 "control_value": "true",
                 "control_use_regex": "false"
+            },
+            {
+                "name": "ignoreRowsRule",
+                "label": "@@ExcelImport.ignoreRowsRule@@",
+                "description": "@@ExcelImport.ignoreRowsRuleDesc@@",
+                "type": "selectbox",
+                "value": "any",
+                "options": [
+                    {
+                        "value": "any",
+                        "label": "@@ExcelImport.ignoreRowsRule.any@@"
+                    },
+                    {
+                        "value": "all",
+                        "label": "@@ExcelImport.ignoreRowsRule.all@@"
+                    }
+                ]
+            },
+            {
+                "name": "hideIgnoredRows",
+                "label": "@@ExcelImport.hideIgnoredRows@@",
+                "description": "@@ExcelImport.hideIgnoredRowsDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
             },
             {
                 "name": "minRows",
@@ -637,6 +672,18 @@
                 "name": "msgChipDuplicate",
                 "label": "@@ExcelImport.msg.chipDuplicate@@",
                 "description": "@@ExcelImport.chip.duplicate@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgChipIgnored",
+                "label": "@@ExcelImport.msg.chipIgnored@@",
+                "description": "@@ExcelImport.chip.ignored@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgRowsIgnored",
+                "label": "@@ExcelImport.msg.rowsIgnored@@",
+                "description": "@@ExcelImport.info.rowsIgnored@@",
                 "type": "textfield"
             }
         ]

@@ -295,6 +295,14 @@
     background: #fffbeb;
 }
 
+.excel-import-preview tbody tr.ei-row-ignored {
+    background: #f1f5f9;
+}
+
+.excel-import-preview tbody tr.ei-row-ignored td {
+    color: #64748b;
+}
+
 /* Soft highlight for invalid required cells (no heavy border). */
 .excel-import-preview td.ei-cell-bad {
     background: #fef3f2;
@@ -320,6 +328,11 @@
 .excel-import-chip.dup {
     background: #fef3c7;
     color: #92400e;
+}
+
+.excel-import-chip.ignored {
+    background: #e2e8f0;
+    color: #475569;
 }
 
 .excel-import-chip.bad {

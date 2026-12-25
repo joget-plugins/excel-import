@@ -12,7 +12,7 @@ validation rules, storage model) — read it before changing behavior.
 ## Build
 
 ```bash
-mvn clean install        # → target/excel-import-1.4.0.jar (OSGi bundle)
+mvn clean install        # → target/excel-import-1.5.0.jar (OSGi bundle)
 ```
 
 - Java 8 (`source`/`target` 1.8). `wflow-core` 8.0-SNAPSHOT is `provided` and pulled from the
@@ -61,6 +61,10 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
   ones); existing-duplicate detection is **server-only** (needs a table query) so it never appears
   in the browser report. `selfValidate()` in skip mode still hard-blocks structural errors (bad
   JSON, missing header column) and a `required` import that yields zero valid rows.
+- **Ignored rows are browser-only.** `process()` drops rows matching `ignoreIfEmpty`/`ignoreRule`
+  before validation and commit, so the server never sees them and its row indexes match the preview
+  numbering. It runs only for a freshly dropped file (`file` set), never on restored rows: filtering
+  stored records on edit would delete them on the next save.
 - **Validation script is server-only.** `getScriptResult()` runs the BeanShell `validationScript`
   once per submission (cached on the `FormData` + value), feeds `selfValidate()`,
   `computeInvalidRowIndexes()` and, on a reload, `buildClientConfig()` → `scriptErrors`, which

@@ -211,6 +211,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             JSONArray requiredColumns = new JSONArray();
             JSONArray uniqueColumns = new JSONArray();
             JSONArray optionalHeaders = new JSONArray();
+            JSONArray ignoreIfEmpty = new JSONArray();
             JSONObject coercion = new JSONObject();
             JSONObject validation = new JSONObject();
             JSONObject references = new JSONObject();
@@ -226,6 +227,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 }
                 if ("true".equalsIgnoreCase(col.get("uniqueKey"))) {
                     uniqueColumns.put(header);
+                }
+                if ("true".equalsIgnoreCase(col.get("ignoreIfEmpty"))) {
+                    ignoreIfEmpty.put(header);
                 }
                 if (isAutoId(col)) {
                     optionalHeaders.put(header);
@@ -260,6 +264,9 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             cfg.put("requiredColumns", requiredColumns);
             cfg.put("uniqueColumns", uniqueColumns);
             cfg.put("optionalHeaders", optionalHeaders);
+            cfg.put("ignoreIfEmpty", ignoreIfEmpty);
+            cfg.put("ignoreRule", defaultStr(getPropertyString("ignoreRowsRule"), "any"));
+            cfg.put("hideIgnored", "true".equalsIgnoreCase(getPropertyString("hideIgnoredRows")));
             cfg.put("coercion", coercion);
             cfg.put("validation", validation);
             cfg.put("references", references);
@@ -301,6 +308,8 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             messages.put("chipRequired", customMsg("msgChipRequired", "ExcelImport.chip.required"));
             messages.put("chipInvalid", customMsg("msgChipInvalid", "ExcelImport.chip.invalid"));
             messages.put("chipDuplicate", customMsg("msgChipDuplicate", "ExcelImport.chip.duplicate"));
+            messages.put("chipIgnored", customMsg("msgChipIgnored", "ExcelImport.chip.ignored"));
+            messages.put("rowsIgnored", customMsg("msgRowsIgnored", "ExcelImport.info.rowsIgnored"));
             messages.put("refNotFound", customMsg("msgRefNotFound", "ExcelImport.err.refNotFound"));
             messages.put("refAmbiguous", customMsg("msgRefAmbiguous", "ExcelImport.err.refAmbiguous"));
             messages.put("existingDuplicate", customMsg("msgExistingDuplicate", "ExcelImport.err.existingDuplicate"));
@@ -1544,6 +1553,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     col.put("required", raw.get("required") != null ? raw.get("required").toString() : "");
                     col.put("uniqueKey", raw.get("uniqueKey") != null ? raw.get("uniqueKey").toString() : "");
                     col.put("hideInPreview", raw.get("hideInPreview") != null ? raw.get("hideInPreview").toString() : "");
+                    col.put("ignoreIfEmpty", raw.get("ignoreIfEmpty") != null ? raw.get("ignoreIfEmpty").toString() : "");
                     col.put("secondary", raw.get("secondary") != null ? raw.get("secondary").toString() : "");
                     col.put("type", raw.get("type") != null ? raw.get("type").toString().trim() : "");
                     col.put("defaultValue", raw.get("defaultValue") != null ? raw.get("defaultValue").toString() : "");
@@ -1563,6 +1573,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     if (isAutoId(col)) {
                         col.put("required", "");
                         col.put("uniqueKey", "");
+                        col.put("ignoreIfEmpty", "");
                     }
                     result.add(col);
                 }

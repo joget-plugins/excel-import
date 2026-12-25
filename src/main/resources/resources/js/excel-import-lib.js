@@ -386,6 +386,22 @@
             return;
         }
 
+        var display = null, ignored = 0;
+        if (file && (this.config.ignoreIfEmpty || []).length) {
+            var kept = [];
+            display = [];
+            rows.forEach(function (row) {
+                if (self.isIgnored(row)) {
+                    ignored++;
+                    if (!self.config.hideIgnored) { display.push({ row: row, index: -1 }); }
+                } else {
+                    display.push({ row: row, index: kept.length });
+                    kept.push(row);
+                }
+            });
+            rows = kept;
+        }
+
         var badCells = {};   // rowIndex -> { header: { label, title } }; header "" = whole row
         var rowBad = {};     // rowIndex -> true (has any required-cell error)
         var rowDup = {};     // rowIndex -> true (duplicate)
@@ -538,9 +554,29 @@
             this.summary(rows.length, rows.length);
         }
 
+        if (ignored) { this.summaryIgnored(ignored, rows.length); }
+
         // Render the preview last and asynchronously (chunked for large files) so the summary and
         // any errors are visible immediately while thousands of rows stream into the table.
-        this.renderPreview(rows, badCells, rowDup, rowBad, function () { self.hideProgress(); });
+        this.renderPreview(rows, badCells, rowDup, rowBad, function () { self.hideProgress(); }, display);
+    };
+
+    ExcelImport.prototype.isIgnored = function (row) {
+        var self = this;
+        var isEmpty = function (h) { return !self.cell(row, h).trim(); };
+        var cols = this.config.ignoreIfEmpty;
+        return this.config.ignoreRule === "all" ? cols.every(isEmpty) : cols.some(isEmpty);
+    };
+
+    ExcelImport.prototype.summaryIgnored = function (ignored, total) {
+        var text = this.msg("rowsIgnored", ignored);
+        if (total) {
+            this.summaryBox.textContent += " - " + text;
+        } else {
+            this.summaryBox.className = "excel-import-summary warn";
+            this.summaryBox.textContent = text;
+            this.summaryBox.style.display = "block";
+        }
     };
 
     /**
@@ -591,7 +627,7 @@
      * freeze the UI and a determinate progress bar can advance. `done` runs once the last chunk
      * is in the DOM (or immediately when the preview is hidden via config).
      */
-    ExcelImport.prototype.renderPreview = function (rows, badCells, rowDup, rowBad, done) {
+    ExcelImport.prototype.renderPreview = function (rows, badCells, rowDup, rowBad, done, display) {
         if (!this.previewBox) { if (done) { done(); } return; } // preview hidden via config
         badCells = badCells || {};
         rowDup = rowDup || {};
@@ -604,15 +640,25 @@
         if (this._renderToken) { this._renderToken.cancelled = true; }
         var token = this._renderToken = { cancelled: false };
 
+        display = display || rows.map(function (row, i) { return { row: row, index: i }; });
+        if (!display.length) {
+            this.previewBox.style.display = "none";
+            this.previewBox.innerHTML = "";
+            if (done) { done(); }
+            return;
+        }
+
         var thead = "<tr><th class='excel-import-rownum'>#</th>" +
             headers.map(function (h) { return "<th>" + escapeHtml(h) + "</th>"; }).join("") + "</tr>";
 
         // Markup for a single data row.
-        function rowHtml(i) {
-            var row = rows[i];
-            var cls = rowBad[i] ? "ei-row-bad" : (rowDup[i] ? "ei-row-dup" : "");
+        function rowHtml(pos) {
+            var row = display[pos].row, i = display[pos].index;
+            var isIgnored = i < 0;
+            var cls = isIgnored ? "ei-row-ignored" : rowBad[i] ? "ei-row-bad" : (rowDup[i] ? "ei-row-dup" : "");
             var flags = badCells[i] || {};
             var rowChips = rowDup[i] ? chipHtml("dup", { label: self.msg("chipDuplicate"), title: "" }) : "";
+            if (isIgnored) { rowChips = chipHtml("ignored", { label: self.msg("chipIgnored"), title: "" }); }
             Object.keys(flags).forEach(function (h) {
                 if (headers.indexOf(h) < 0) { rowChips += chipHtml("bad", flags[h]); }
             });
@@ -622,11 +668,11 @@
                 var chip = (f ? chipHtml("bad", f) : "") + (idx === 0 ? rowChips : "");
                 return "<td" + attrs + ">" + escapeHtml(self.cell(row, h)) + chip + "</td>";
             }).join("");
-            return "<tr class='" + cls + "'><td class='excel-import-rownum'>" + (i + 1) + "</td>" + tds + "</tr>";
+            return "<tr class='" + cls + "'><td class='excel-import-rownum'>" + (isIgnored ? "&ndash;" : i + 1) + "</td>" + tds + "</tr>";
         }
 
         this.previewBox.style.display = "block";
-        var n = rows.length;
+        var n = display.length;
         var CHUNK = 200;
 
         // Small tables: one synchronous pass (no chunk/progress overhead or flicker).

@@ -61,6 +61,8 @@ anything is written.
   duplicates). Only structural errors (an unreadable file or a missing mapped column) still block.
   The rejected rows are shown as a non-blocking warning and, when enabled, can be exported as a
   downloadable `.xlsx` report (original columns plus a *Reason* column).
+- **Ignore incomplete rows** — silently leave out rows where any (or all) of the flagged columns are
+  empty; they are shown greyed out in the preview, or hidden.
 - **Flexible storage target** — store into the current form, a different form, or a raw table.
 - **Parent linking** — write a foreign-key value (supports hash variables) into each row so the
   imported rows belong to the host submission.
@@ -146,7 +148,7 @@ mvn clean install
 The output is an OSGi bundle JAR under `target/`:
 
 ```
-target/excel-import-1.4.0.jar
+target/excel-import-1.5.0.jar
 ```
 
 > Tests are skipped by the build configuration (`skipTests=true`).
@@ -156,7 +158,7 @@ target/excel-import-1.4.0.jar
 ## Install
 
 1. In Joget, open **Settings → Manage Plugins**.
-2. Upload `target/excel-import-1.4.0.jar`.
+2. Upload `target/excel-import-1.5.0.jar`.
 3. The **Excel Import** element now appears in the Form Builder palette under the
    **Custom** category (spreadsheet icon).
 
@@ -191,7 +193,7 @@ Properties are grouped into five tabs.
 |----------|-------------|
 | **ID** | Element ID. Must match `^[a-zA-Z0-9_]+$`. |
 | **Label** | Optional label shown above the widget. |
-| **Columns / Mapping** | Grid mapping each Excel header to a target field. Columns: *Excel header*, *Field ID (target)*, *Type*, *Required*, *Unique key*, *Default value*, *Date format*, *Pattern (regex)*, *Minimum*, *Maximum*, *Allowed values*, *Hide from preview*. Blank field ID = preview-only (not stored). |
+| **Columns / Mapping** | Grid mapping each Excel header to a target field. Columns: *Excel header*, *Field ID (target)*, *Type*, *Required*, *Unique key*, *Default value*, *Date format*, *Pattern (regex)*, *Minimum*, *Maximum*, *Allowed values*, *Hide from preview*, *Ignore row if empty*. Blank field ID = preview-only (not stored). |
 | **Case-sensitive headers** | When unchecked (default), Excel headers are matched case-insensitively. |
 | **CSV delimiter** | `.csv` only. Column separator character (e.g. `;` or `,`). Enter `\t` or `tab` for a tab. Blank = auto-detect. Ignored for `.xlsx`/`.xls`. |
 | **CSV quote character** | `.csv` only. Character wrapping values that contain the delimiter or a line break (e.g. `'`). Blank = the default double-quote (`"`). Ignored for `.xlsx`/`.xls`. |
@@ -284,6 +286,8 @@ preview and reported with the offending column and row numbers. Checks apply in 
 | **Required import** | Blocks submission if no valid file has been imported. |
 | **Skip invalid rows** | Import only the valid rows and skip the invalid ones instead of blocking the whole submission on any per-row error. Structural errors (unreadable file, missing mapped column) still block. With **Required import** on, the submission is blocked only if *no* valid row remains. |
 | **Offer a rejected-rows report** | Only used with **Skip invalid rows** (*on by default*). Shows a button to download an `.xlsx` report of the skipped rows with a *Reason* per row. Existing-duplicate rows are skipped server-side and are not listed in the browser report. |
+| **Ignore rows when** | *Any* (default) or *All* of the columns flagged **Ignore row if empty** are empty. Ignored rows are removed in the browser when the file is dropped, before validation: they raise no error, do not count towards minimum/maximum rows and are never submitted. Default values are applied first, so a column with one is never empty. Auto-increment ID columns are not considered. |
+| **Hide ignored rows in preview** | On: ignored rows are not shown. Off (default): shown greyed out with an *ignored* tag and no row number. After a page reload they no longer appear. |
 | **Minimum rows** | Optional. Blocks the import when the file has fewer data rows than this (in skip-invalid mode too). |
 | **Maximum rows** | Optional. Blocks the import when the file has more data rows than this (in skip-invalid mode too). |
 | **Check existing duplicates** | Reject rows whose unique key already exists in the target table (excluding the current submission's own rows). |
@@ -328,7 +332,8 @@ default from the resource bundle when left blank:
 (rejected-rows download button label), `msgReportReason` (the report's *Reason* column header),
 `msgScriptRows` (validation-script row errors; `{0}` message, `{1}` rows), `msgChipRequired`,
 `msgChipInvalid`, `msgChipDuplicate` (preview tags; the tag sits on the failing cell, hover it for
-the exact reason; row-level errors tag the first column).
+the exact reason; row-level errors tag the first column), `msgChipIgnored` (ignored-row tag),
+`msgRowsIgnored` (ignored rows summary; `{0}` ignored).
 
 Messages support positional placeholders (`{0}`, `{1}`) — e.g. the missing-columns list, the
 offending column/rows, or the valid/total row counts.
