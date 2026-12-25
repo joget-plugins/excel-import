@@ -119,6 +119,14 @@
                         "control_value": "reference"
                     },
                     {
+                        "key": "refExtraMatch",
+                        "label": "@@ExcelImport.col.refExtraMatch@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
                         "key": "refReturnColumn",
                         "label": "@@ExcelImport.col.refReturnColumn@@",
                         "type": "textfield",

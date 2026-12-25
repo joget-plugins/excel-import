@@ -146,7 +146,7 @@ mvn clean install
 The output is an OSGi bundle JAR under `target/`:
 
 ```
-target/excel-import-1.3.0.jar
+target/excel-import-1.4.0.jar
 ```
 
 > Tests are skipped by the build configuration (`skipTests=true`).
@@ -156,7 +156,7 @@ target/excel-import-1.3.0.jar
 ## Install
 
 1. In Joget, open **Settings → Manage Plugins**.
-2. Upload `target/excel-import-1.3.0.jar`.
+2. Upload `target/excel-import-1.4.0.jar`.
 3. The **Excel Import** element now appears in the Form Builder palette under the
    **Custom** category (spreadsheet icon).
 
@@ -218,12 +218,25 @@ record's value (foreign key). Server-side only: errors show after submit, on the
 |--------|--------|
 | **Reference table** | Form table name (`app_fd_` prefix optional). |
 | **Match field ID** | Field compared with the cell. A plain label, or a multilingual JSON label — an array `[{"locale":"fr","value":"Ventes"},…]` or a flat object `{en: 'Sales', fr: 'Ventes'}` where **every** language is compared. |
+| **Additional match fields** | Optional, for labels that are not unique: `fieldId=Excel header` pairs separated by `;`, e.g. `category=Category; code_ccam=CCAM code`. |
 | **Stored field ID** | Field whose value is stored (`id` by default). The cell may also contain this value directly, so an edited/reloaded import still resolves. |
 | **Filter** | Optional raw SQL `WHERE` clause (`c_` column names), e.g. `c_active = 'true'`. |
 
 Matching ignores case, surrounding spaces and accents. No match → *unknown reference*; matches on
 more than one record → *ambiguous reference*. Both reject the row (or skip it in skip-invalid
 mode). Each reference column does one streamed scan of its table per submission.
+
+**Additional match fields** rules:
+
+- A record matches only when the match field **and** every additional field match.
+- Each Excel header must be a configured column (its field ID also works, e.g. when the header
+  contains `;`). Leave that column's field ID empty to use it for matching only. An unknown header
+  or malformed pair blocks the import and is logged.
+- If the additional column is itself a *Reference* or *Directory* column, both its text and its
+  resolved ID are compared, so the table may store either. It is resolved first, in any column order;
+  when it fails, only its own error is reported.
+- An empty additional cell is ignored for that row; if several records remain, the row is ambiguous.
+- A cell holding the **stored field** value directly is accepted without checking the additional fields.
 
 #### Directory (user / group / department) columns
 
@@ -521,7 +534,8 @@ excel-import/
   When the element has reference / directory columns, `sampleUrl` is a nonce-protected service
   (`PluginWebSupport`, `action=refValues`, nonce bound to app, version, form and element, 12 h)
   answering `{header: [up to 5 values]}`: labels the import accepts, read with the same table,
-  match field and **Filter** as the import; directory columns give the current user's username,
+  match field and **Filter** as the import (stored values instead of labels when **Additional
+  match fields** is set); directory columns give the current user's username,
   their groups, or department ids. Test tools use it to build a valid file.
 
 ---

@@ -12,13 +12,13 @@ validation rules, storage model) — read it before changing behavior.
 ## Build
 
 ```bash
-mvn clean install        # → target/excel-import-1.3.0.jar (OSGi bundle)
+mvn clean install        # → target/excel-import-1.4.0.jar (OSGi bundle)
 ```
 
 - Java 8 (`source`/`target` 1.8). `wflow-core` 8.0-SNAPSHOT is `provided` and pulled from the
   Joget Archiva repos — the build needs network access to them.
-- **Tests are skipped** (`skipTests=true` in the POM). There is no test suite; verification is
-  manual: build the JAR, upload via Joget **Settings → Manage Plugins**, exercise it in the Form
+- **Tests are skipped** (`skipTests=true` in the POM). The only test is `ReferenceMatchTest`
+  (reference matching, no Joget runtime needed); other verification is manual: build the JAR, upload via Joget **Settings → Manage Plugins**, exercise it in the Form
   Builder.
 
 ## Architecture
@@ -70,6 +70,8 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
   (same per-submission cache), adds unknown/ambiguous row errors to the `ScriptResult`, and fills
   `ScriptResult.resolved`; `formatData()` and `findExistingDuplicates()` swap the cell for the
   resolved id via `resolvedCell()`. The JS treats `reference` as plain text.
+  `resolved` is keyed by **row index**, not cell text: with `refExtraMatch` the same label can
+  resolve to different ids. Extra columns that are references are resolved first (recursively).
   `directory` columns go through the same path (`isReference()` is true for both);
   `lookupReferences()` dispatches them to `lookupDirectory()` (`DirectoryManager`).
 - **Auto-increment ID columns** (`autoId`) are exempt from the header check on both sides

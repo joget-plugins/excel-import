@@ -411,7 +411,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                 || (!match.isEmpty() && !SQL_IDENT.matcher(match).matches())) {
             return out;
         }
-        String shown = match.isEmpty() ? ret : match;
+        String shown = match.isEmpty() || !col.get("refExtraMatch").trim().isEmpty() ? ret : match;
         String sql = "SELECT " + dbColumn(ret) + ", " + dbColumn(shown) + " FROM app_fd_" + table
                 + (filter.isEmpty() ? "" : " WHERE " + filter);
         javax.sql.DataSource ds = (javax.sql.DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
@@ -503,7 +503,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     if (fieldId == null || fieldId.isEmpty()) {
                         continue;
                     }
-                    String cell = resolvedCell(coerce(getCell(obj, header, caseSensitive), col), col, sr);
+                    String cell = resolvedCell(coerce(getCell(obj, header, caseSensitive), col), col, sr, i);
                     if (isAutoId(col) && cell.trim().isEmpty()) {
                         cell = nextId(col, appDef);
                     }
@@ -916,7 +916,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     }
                     condition.append("e.customProperties.").append(headerToField.get(header)).append(" = ?");
                     Map<String, String> keyCol = headerToCol.get(header);
-                    params.add(resolvedCell(coerce(getCell(obj, header, caseSensitive), keyCol), keyCol, sr));
+                    params.add(resolvedCell(coerce(getCell(obj, header, caseSensitive), keyCol), keyCol, sr, i));
                     firstCond = false;
                 }
                 // A row is only an existing duplicate when it collides under the same parent; the
@@ -1133,49 +1133,142 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
 
     protected void resolveReferences(JSONArray arr, List<Map<String, String>> columns,
             boolean caseSensitive, ScriptResult result) {
+        Set<String> visited = new HashSet<String>();
         for (Map<String, String> col : columns) {
-            if (!isReference(col)) {
+            resolveReference(col, arr, columns, caseSensitive, result, visited);
+        }
+    }
+
+    protected void resolveReference(Map<String, String> col, JSONArray arr, List<Map<String, String>> columns,
+            boolean caseSensitive, ScriptResult result, Set<String> visited) {
+        String header = col.get("excelHeader");
+        if (!isReference(col) || !visited.add(header)) {
+            return;
+        }
+        Map<String, Map<String, String>> extras = extraMatchColumns(col, columns, caseSensitive);
+        if (extras == null) {
+            LogUtil.warn(getClassName(), "Invalid additional match fields for column " + header + ": " + col.get("refExtraMatch"));
+            result.fileErrors.add(customMsg("msgInvalidData", "ExcelImport.err.invalidData"));
+            return;
+        }
+        StringBuilder label = new StringBuilder(header);
+        for (Map<String, String> extra : extras.values()) {
+            resolveReference(extra, arr, columns, caseSensitive, result, visited);
+            label.append(" + ").append(extra.get("excelHeader"));
+        }
+
+        Set<String> targets = new HashSet<String>();
+        Map<List<Object>, List<Integer>> groups = new LinkedHashMap<List<Object>, List<Integer>>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject obj = arr.optJSONObject(i);
+            String cell = coerce(getCell(obj, header, caseSensitive), col);
+            if (cell.trim().isEmpty()) {
                 continue;
             }
-            String header = col.get("excelHeader");
-            Map<String, List<Integer>> targets = new HashMap<String, List<Integer>>();
-            for (int i = 0; i < arr.length(); i++) {
-                String cell = coerce(getCell(arr.optJSONObject(i), header, caseSensitive), col);
-                if (cell.trim().isEmpty()) {
-                    continue;
+            List<Set<String>> wanted = new ArrayList<Set<String>>();
+            boolean unresolvedExtra = false;
+            for (Map<String, String> extra : extras.values()) {
+                String raw = coerce(getCell(obj, extra.get("excelHeader"), caseSensitive), extra);
+                Set<String> accepted = new HashSet<String>();
+                if (!raw.trim().isEmpty()) {
+                    Map<Integer, String> ids = result.resolved.get(extra.get("excelHeader"));
+                    unresolvedExtra = unresolvedExtra || (ids != null && !ids.containsKey(i));
+                    accepted.add(normalizeRef(raw));
+                    accepted.add(normalizeRef(resolvedCell(raw, extra, result, i)));
                 }
-                targets.computeIfAbsent(normalizeRef(cell), k -> new ArrayList<Integer>()).add(i);
+                wanted.add(accepted);
             }
-            if (targets.isEmpty()) {
+            if (unresolvedExtra) {
                 continue;
             }
-            Map<String, Set<String>> hits = lookupReferences(col, targets.keySet());
+            String target = normalizeRef(cell);
+            targets.add(target);
+            groups.computeIfAbsent(Arrays.<Object>asList(target, wanted), k -> new ArrayList<Integer>()).add(i);
+        }
+
+        Map<Integer, String> resolved = new HashMap<Integer, String>();
+        if (!targets.isEmpty()) {
+            Map<String, List<RefHit>> hits = lookupReferences(col, new ArrayList<String>(extras.keySet()), targets);
             if (hits == null) {
                 result.fileErrors.add(customMsg("msgInvalidData", "ExcelImport.err.invalidData"));
+                return;
+            }
+            String notFound = fmt(customMsg("msgRefNotFound", "ExcelImport.err.refNotFound"), label.toString());
+            String ambiguous = fmt(customMsg("msgRefAmbiguous", "ExcelImport.err.refAmbiguous"), label.toString());
+            for (Map.Entry<List<Object>, List<Integer>> e : groups.entrySet()) {
+                @SuppressWarnings("unchecked")
+                List<Set<String>> wanted = (List<Set<String>>) e.getKey().get(1);
+                Set<String> ids = new HashSet<String>();
+                for (RefHit hit : hits.getOrDefault(e.getKey().get(0), Collections.<RefHit>emptyList())) {
+                    if (hit.matches(wanted)) {
+                        ids.add(hit.id);
+                    }
+                }
+                for (Integer row : e.getValue()) {
+                    if (ids.size() == 1) {
+                        resolved.put(row, ids.iterator().next());
+                    } else {
+                        result.rowErrors.computeIfAbsent(row, k -> new ArrayList<String[]>())
+                                .add(new String[]{header, ids.isEmpty() ? notFound : ambiguous});
+                    }
+                }
+            }
+        }
+        result.resolved.put(header, resolved);
+    }
+
+    protected static Map<String, Map<String, String>> extraMatchColumns(Map<String, String> col,
+            List<Map<String, String>> columns, boolean caseSensitive) {
+        Map<String, Map<String, String>> extras = new LinkedHashMap<String, Map<String, String>>();
+        if (isDirectory(col)) {
+            return extras;
+        }
+        for (String pair : defaultStr(col.get("refExtraMatch"), "").split(";")) {
+            if (pair.trim().isEmpty()) {
                 continue;
             }
-            String notFound = fmt(customMsg("msgRefNotFound", "ExcelImport.err.refNotFound"), header);
-            String ambiguous = fmt(customMsg("msgRefAmbiguous", "ExcelImport.err.refAmbiguous"), header);
-            Map<String, String> resolved = new HashMap<String, String>();
-            for (Map.Entry<String, List<Integer>> e : targets.entrySet()) {
-                Set<String> ids = hits.get(e.getKey());
-                if (ids != null && ids.size() == 1) {
-                    resolved.put(e.getKey(), ids.iterator().next());
-                    continue;
-                }
-                String message = ids == null ? notFound : ambiguous;
-                for (Integer row : e.getValue()) {
-                    result.rowErrors.computeIfAbsent(row, k -> new ArrayList<String[]>()).add(new String[]{header, message});
+            int eq = pair.indexOf('=');
+            String field = eq < 0 ? "" : pair.substring(0, eq).trim();
+            String header = eq < 0 ? "" : resolveHeader(pair.substring(eq + 1).trim(), columns, caseSensitive);
+            if (!SQL_IDENT.matcher(field).matches() || header.isEmpty() || extras.containsKey(field)) {
+                return null;
+            }
+            for (Map<String, String> candidate : columns) {
+                if (header.equals(candidate.get("excelHeader"))) {
+                    extras.put(field, candidate);
+                    break;
                 }
             }
-            result.resolved.put(header, resolved);
+        }
+        return extras;
+    }
+
+    protected static class RefHit {
+        final String id;
+        final List<Set<String>> extras;
+
+        RefHit(String id, List<Set<String>> extras) {
+            this.id = id;
+            this.extras = extras;
+        }
+
+        boolean matches(List<Set<String>> wanted) {
+            if (extras == null) {
+                return true;
+            }
+            for (int i = 0; i < wanted.size(); i++) {
+                if (!wanted.get(i).isEmpty() && Collections.disjoint(wanted.get(i), extras.get(i))) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 
     private static final java.util.regex.Pattern SQL_IDENT = java.util.regex.Pattern.compile("^[A-Za-z0-9_]+$");
 
     // ponytail: full scan of the reference table per column; for very large tables add an indexed normalized column and switch to an IN (...) lookup
-    protected Map<String, Set<String>> lookupReferences(Map<String, String> col, Set<String> targets) {
+    protected Map<String, List<RefHit>> lookupReferences(Map<String, String> col, List<String> extraFields, Set<String> targets) {
         if (isDirectory(col)) {
             return lookupDirectory(col, targets);
         }
@@ -1188,9 +1281,13 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             LogUtil.warn(getClassName(), "Invalid reference configuration for column " + col.get("excelHeader"));
             return null;
         }
-        String sql = "SELECT " + dbColumn(ret) + ", " + dbColumn(match) + " FROM app_fd_" + table
+        StringBuilder extraSelect = new StringBuilder();
+        for (String field : extraFields) {
+            extraSelect.append(", ").append(dbColumn(field));
+        }
+        String sql = "SELECT " + dbColumn(ret) + ", " + dbColumn(match) + extraSelect + " FROM app_fd_" + table
                 + (filter.isEmpty() ? "" : " WHERE " + filter);
-        Map<String, Set<String>> hits = new HashMap<String, Set<String>>();
+        Map<String, List<RefHit>> hits = new HashMap<String, List<RefHit>>();
         javax.sql.DataSource ds = (javax.sql.DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
         try (java.sql.Connection con = ds.getConnection();
                 java.sql.PreparedStatement ps = con.prepareStatement(sql,
@@ -1198,8 +1295,11 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             ps.setFetchSize(1000);
             try (java.sql.ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    String id = rs.getString(1);
-                    addHits(hits, targets, id, refCandidates(id, rs.getString(2)).toArray(new String[0]));
+                    String[] extraValues = new String[extraFields.size()];
+                    for (int i = 0; i < extraValues.length; i++) {
+                        extraValues[i] = rs.getString(i + 3);
+                    }
+                    addRecord(hits, targets, rs.getString(1), rs.getString(2), extraValues);
                 }
             }
             return hits;
@@ -1210,25 +1310,25 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
     }
 
     // ponytail: loads the whole user/group/department list once per column; filter the directory query if a directory grows past ~100k entries
-    protected Map<String, Set<String>> lookupDirectory(Map<String, String> col, Set<String> targets) {
-        Map<String, Set<String>> hits = new HashMap<String, Set<String>>();
+    protected Map<String, List<RefHit>> lookupDirectory(Map<String, String> col, Set<String> targets) {
+        Map<String, List<RefHit>> hits = new HashMap<String, List<RefHit>>();
         try {
             org.joget.directory.model.service.DirectoryManager dm = (org.joget.directory.model.service.DirectoryManager)
                     AppUtil.getApplicationContext().getBean("directoryManager");
             String kind = defaultStr(col.get("dirType"), "user");
             if ("group".equalsIgnoreCase(kind)) {
                 for (org.joget.directory.model.Group g : dm.getGroupList()) {
-                    addHits(hits, targets, g.getId(), g.getId(), g.getName());
+                    addHits(hits, targets, new RefHit(g.getId(), null), g.getId(), g.getName());
                 }
             } else if ("department".equalsIgnoreCase(kind)) {
                 for (org.joget.directory.model.Department d : dm.getDepartmentList()) {
-                    addHits(hits, targets, d.getId(), d.getId(), d.getName());
+                    addHits(hits, targets, new RefHit(d.getId(), null), d.getId(), d.getName());
                 }
             } else {
                 for (org.joget.directory.model.User u : dm.getUserList()) {
                     String first = u.getFirstName() == null ? "" : u.getFirstName().trim();
                     String last = u.getLastName() == null ? "" : u.getLastName().trim();
-                    addHits(hits, targets, u.getUsername(), u.getUsername(), u.getEmail(),
+                    addHits(hits, targets, new RefHit(u.getUsername(), null), u.getUsername(), u.getEmail(),
                             (first + " " + last).trim(), (last + " " + first).trim());
                 }
             }
@@ -1239,8 +1339,22 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         }
     }
 
-    protected static void addHits(Map<String, Set<String>> hits, Set<String> targets, String id, String... candidates) {
-        if (id == null || id.isEmpty()) {
+    protected static void addRecord(Map<String, List<RefHit>> hits, Set<String> targets, String id, String label, String... extraValues) {
+        List<Set<String>> extras = new ArrayList<Set<String>>();
+        for (String value : extraValues) {
+            Set<String> normalized = new HashSet<String>();
+            for (String candidate : refCandidates("", value)) {
+                normalized.add(normalizeRef(candidate));
+            }
+            extras.add(normalized);
+        }
+        addHits(hits, targets, new RefHit(id, null), id);
+        List<String> labels = refCandidates(id, label);
+        addHits(hits, targets, new RefHit(id, extras), labels.subList(1, labels.size()).toArray(new String[0]));
+    }
+
+    protected static void addHits(Map<String, List<RefHit>> hits, Set<String> targets, RefHit hit, String... candidates) {
+        if (hit.id == null || hit.id.isEmpty()) {
             return;
         }
         for (String candidate : candidates) {
@@ -1249,7 +1363,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
             }
             String n = normalizeRef(candidate);
             if (targets.contains(n)) {
-                hits.computeIfAbsent(n, k -> new HashSet<String>()).add(id);
+                hits.computeIfAbsent(n, k -> new ArrayList<RefHit>()).add(hit);
             }
         }
     }
@@ -1293,12 +1407,12 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
         return s.replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
     }
 
-    protected static String resolvedCell(String cell, Map<String, String> col, ScriptResult sr) {
+    protected static String resolvedCell(String cell, Map<String, String> col, ScriptResult sr, int row) {
         if (sr == null || !isReference(col) || cell.trim().isEmpty()) {
             return cell;
         }
-        Map<String, String> map = sr.resolved.get(col.get("excelHeader"));
-        String id = map == null ? null : map.get(normalizeRef(cell));
+        Map<Integer, String> map = sr.resolved.get(col.get("excelHeader"));
+        String id = map == null ? null : map.get(row);
         return id == null ? cell : id;
     }
 
@@ -1379,7 +1493,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
     protected static class ScriptResult {
         final List<String> fileErrors = new ArrayList<String>();
         final Map<Integer, List<String[]>> rowErrors = new TreeMap<Integer, List<String[]>>();
-        final Map<String, Map<String, String>> resolved = new HashMap<String, Map<String, String>>();
+        final Map<String, Map<Integer, String>> resolved = new HashMap<String, Map<Integer, String>>();
 
         boolean isEmpty() {
             return fileErrors.isEmpty() && rowErrors.isEmpty();
@@ -1440,6 +1554,7 @@ public class ExcelImport extends Element implements FormBuilderPaletteElement, F
                     col.put("allowedValues", raw.get("allowedValues") != null ? raw.get("allowedValues").toString() : "");
                     col.put("refTable", raw.get("refTable") != null ? raw.get("refTable").toString().trim() : "");
                     col.put("refMatchColumn", raw.get("refMatchColumn") != null ? raw.get("refMatchColumn").toString().trim() : "");
+                    col.put("refExtraMatch", raw.get("refExtraMatch") != null ? raw.get("refExtraMatch").toString().trim() : "");
                     col.put("refReturnColumn", raw.get("refReturnColumn") != null ? raw.get("refReturnColumn").toString().trim() : "");
                     col.put("refFilter", raw.get("refFilter") != null ? raw.get("refFilter").toString() : "");
                     col.put("dirType", raw.get("dirType") != null ? raw.get("dirType").toString().trim() : "");
