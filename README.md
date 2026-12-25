@@ -148,7 +148,7 @@ mvn clean install
 The output is an OSGi bundle JAR under `target/`:
 
 ```
-target/excel-import-1.5.0.jar
+target/excel-import-1.6.0.jar
 ```
 
 > Tests are skipped by the build configuration (`skipTests=true`).
@@ -158,7 +158,7 @@ target/excel-import-1.5.0.jar
 ## Install
 
 1. In Joget, open **Settings → Manage Plugins**.
-2. Upload `target/excel-import-1.5.0.jar`.
+2. Upload `target/excel-import-1.6.0.jar`.
 3. The **Excel Import** element now appears in the Form Builder palette under the
    **Custom** category (spreadsheet icon).
 
@@ -308,6 +308,8 @@ preview and reported with the offending column and row numbers. Checks apply in 
 | **Replace strategy** | *By parent column* (delete rows linked to the parent value) or *By unique key(s)* (upsert: delete rows whose unique-key combination matches the imported rows). |
 | **Secondary table form** | Optional. Columns flagged *Secondary table* in the mapping grid are stored in this form's table instead of the main target: one secondary record per imported row (1:1). |
 | **Secondary foreign key column** | Column of the secondary table that receives the id of the main record created for the same row. The split applies only when both secondary properties are set. Replacing main rows also deletes their secondary rows; on edit the preview merges both tables back. Unique-key columns must stay in the main table: if one is secondary, the existing-duplicate check and replace-by-unique-keys are skipped (logged). |
+| **Post-processing tool** | Optional. Any Joget tool (BeanShell, Multi Tools, …), run once after the rows are saved. See [Post-processing](#post-processing). |
+| **Run post-processing on** | *Record creation*, *Record update* or *Both* (default), judged on the host form record. |
 
 ### 4. Display options
 
@@ -353,6 +355,32 @@ offending column/rows, or the valid/total row counts.
   3. The current submission's primary key.
 - Rows are written via `appService.storeFormData(...)`, which handles ID generation and the
   created/modified metadata.
+
+### Post-processing
+
+The **Post-processing tool** works like the form's own post processor and receives the same
+properties (`workflowAssignment`, `recordId` of the host record, `appDef`, `pluginManager`,
+`request`), plus:
+
+- `rows` — `FormRowSet` of the rows saved in the main target, with their generated ids;
+- `secondaryRows` — `FormRowSet` saved in the secondary table (empty when the split is not used).
+
+```java
+import org.joget.apps.form.model.*;
+import org.joget.commons.util.LogUtil;
+
+for (FormRow row : rows) {
+    LogUtil.info("excel-import", row.getId() + " " + row.getProperty("code"));
+}
+```
+
+It runs once per import, never on a draft, on a failed save or when no row is imported. It runs
+**before the host form record is saved**, inside the submission: use `rows` rather than re-reading
+the database over a separate JDBC connection. `rows` holds copies, so changing them does not update
+the database. Text such as `#envVariable.x#` in an imported cell reaches the tool as is, never
+evaluated (`stringPropertyNames()` leaves out cells containing `#`; use `keySet()`). A tool error is
+logged and does not undo the import. Editing and re-submitting the form stores the rows
+again, so the tool runs again unless restricted to *Record creation*.
 
 ---
 

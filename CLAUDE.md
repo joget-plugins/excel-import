@@ -12,13 +12,14 @@ validation rules, storage model) — read it before changing behavior.
 ## Build
 
 ```bash
-mvn clean install        # → target/excel-import-1.5.0.jar (OSGi bundle)
+mvn clean install        # → target/excel-import-1.6.0.jar (OSGi bundle)
 ```
 
 - Java 8 (`source`/`target` 1.8). `wflow-core` 8.0-SNAPSHOT is `provided` and pulled from the
   Joget Archiva repos — the build needs network access to them.
-- **Tests are skipped** (`skipTests=true` in the POM). The only test is `ReferenceMatchTest`
-  (reference matching, no Joget runtime needed); other verification is manual: build the JAR, upload via Joget **Settings → Manage Plugins**, exercise it in the Form
+- **Tests are skipped** (`skipTests=true` in the POM). The tests are `ReferenceMatchTest`
+  (reference matching) and `ToolRowsTest` (rows given to the post-processing tool); neither needs a
+  Joget runtime; other verification is manual: build the JAR, upload via Joget **Settings → Manage Plugins**, exercise it in the Form
   Builder.
 
 ## Architecture
@@ -90,6 +91,12 @@ column-grid assets. Parsed rows round-trip to the server as a JSON array in a hi
 - **Binder instance caching.** Joget keys the `formatData()` row set by the exact binder
   instance returned from `getStoreBinder()`, then looks it up again to call `store()`. The
   element must return a **cached** binder instance, not a fresh one each call.
+- **Post-processing tool** (`postProcessor`) runs from `ExcelImportBinder.store()` after both tables
+  are stored, so before the host record is saved. `executePostProcessor()` mirrors Joget's
+  `FormUtil.executePostFormSubmissionProccessor` and adds `rows` / `secondaryRows`.
+  They are `ToolRow` copies on purpose: Joget's `HashVariableSupportedMapImpl` evaluates hash
+  variables in any `FormRowSet` property, looping over `stringPropertyNames()` and writing back into
+  the row. `ToolRow` hides cells containing `#` from that loop, so uploaded text is never evaluated.
 - **Host-record suppression** relies on Joget running store binders depth-first with the root
   form's own binder **last**. `ExcelImportBinder` clears the root binder's row set before it
   runs so the default `WorkflowFormBinder` writes nothing. See `suppressHostRecordStore()`.
