@@ -16,19 +16,6 @@
                 "type": "textfield"
             },
             {
-                "name": "required",
-                "label": "@@ExcelImport.required@@",
-                "description": "@@ExcelImport.requiredDesc@@",
-                "type": "checkbox",
-                "value": "",
-                "options": [
-                    {
-                        "value": "true",
-                        "label": ""
-                    }
-                ]
-            },
-            {
                 "name": "columns",
                 "label": "@@ExcelImport.columns@@",
                 "description": "@@ExcelImport.columnsDesc@@",
@@ -65,7 +52,10 @@
                             { "value": "", "label": "@@ExcelImport.col.type.text@@" },
                             { "value": "number", "label": "@@ExcelImport.col.type.number@@" },
                             { "value": "date", "label": "@@ExcelImport.col.type.date@@" },
-                            { "value": "boolean", "label": "@@ExcelImport.col.type.boolean@@" }
+                            { "value": "boolean", "label": "@@ExcelImport.col.type.boolean@@" },
+                            { "value": "reference", "label": "@@ExcelImport.col.type.reference@@" },
+                            { "value": "autoId", "label": "@@ExcelImport.col.type.autoId@@" },
+                            { "value": "directory", "label": "@@ExcelImport.col.type.directory@@" }
                         ]
                     },
                     {
@@ -113,8 +103,87 @@
                         "popup": "true"
                     },
                     {
+                        "key": "refTable",
+                        "label": "@@ExcelImport.col.refTable@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
+                        "key": "refMatchColumn",
+                        "label": "@@ExcelImport.col.refMatchColumn@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
+                        "key": "refExtraMatch",
+                        "label": "@@ExcelImport.col.refExtraMatch@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
+                        "key": "refReturnColumn",
+                        "label": "@@ExcelImport.col.refReturnColumn@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
+                        "key": "refFilter",
+                        "label": "@@ExcelImport.col.refFilter@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "reference"
+                    },
+                    {
+                        "key": "idEnvVariable",
+                        "label": "@@ExcelImport.col.idEnvVariable@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "autoId"
+                    },
+                    {
+                        "key": "idFormat",
+                        "label": "@@ExcelImport.col.idFormat@@",
+                        "type": "textfield",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "autoId"
+                    },
+                    {
+                        "key": "dirType",
+                        "label": "@@ExcelImport.col.dirType@@",
+                        "type": "select",
+                        "popup": "true",
+                        "control_field": "type",
+                        "control_value": "directory",
+                        "options": [
+                            { "value": "user", "label": "@@ExcelImport.col.dirType.user@@" },
+                            { "value": "group", "label": "@@ExcelImport.col.dirType.group@@" },
+                            { "value": "department", "label": "@@ExcelImport.col.dirType.department@@" }
+                        ]
+                    },
+                    {
                         "key": "hideInPreview",
                         "label": "@@ExcelImport.col.hideInPreview@@",
+                        "type": "checkbox"
+                    },
+                    {
+                        "key": "ignoreIfEmpty",
+                        "label": "@@ExcelImport.col.ignoreIfEmpty@@",
+                        "type": "checkbox"
+                    },
+                    {
+                        "key": "secondary",
+                        "label": "@@ExcelImport.col.secondary@@",
                         "type": "checkbox"
                     }
                 ],
@@ -153,6 +222,115 @@
                 "label": "@@ExcelImport.csvQuote@@",
                 "description": "@@ExcelImport.csvQuoteDesc@@",
                 "type": "textfield"
+            }
+        ]
+    },
+    {
+        "title": "@@ExcelImport.validation@@",
+        "properties": [
+            {
+                "name": "required",
+                "label": "@@ExcelImport.required@@",
+                "description": "@@ExcelImport.requiredDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
+                "name": "skipInvalidRows",
+                "label": "@@ExcelImport.skipInvalidRows@@",
+                "description": "@@ExcelImport.skipInvalidRowsDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
+                "name": "errorReportDownload",
+                "label": "@@ExcelImport.errorReportDownload@@",
+                "description": "@@ExcelImport.errorReportDownloadDesc@@",
+                "type": "checkbox",
+                "value": "true",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ],
+                "control_field": "skipInvalidRows",
+                "control_value": "true",
+                "control_use_regex": "false"
+            },
+            {
+                "name": "ignoreRowsRule",
+                "label": "@@ExcelImport.ignoreRowsRule@@",
+                "description": "@@ExcelImport.ignoreRowsRuleDesc@@",
+                "type": "selectbox",
+                "value": "any",
+                "options": [
+                    {
+                        "value": "any",
+                        "label": "@@ExcelImport.ignoreRowsRule.any@@"
+                    },
+                    {
+                        "value": "all",
+                        "label": "@@ExcelImport.ignoreRowsRule.all@@"
+                    }
+                ]
+            },
+            {
+                "name": "hideIgnoredRows",
+                "label": "@@ExcelImport.hideIgnoredRows@@",
+                "description": "@@ExcelImport.hideIgnoredRowsDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
+                "name": "minRows",
+                "label": "@@ExcelImport.minRows@@",
+                "description": "@@ExcelImport.minRowsDesc@@",
+                "type": "textfield"
+            },
+            {
+                "name": "maxRows",
+                "label": "@@ExcelImport.maxRows@@",
+                "description": "@@ExcelImport.maxRowsDesc@@",
+                "type": "textfield"
+            },
+            {
+                "name": "checkExistingDuplicates",
+                "label": "@@ExcelImport.checkExistingDuplicates@@",
+                "description": "@@ExcelImport.checkExistingDuplicatesDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
+                "name": "validationScript",
+                "label": "@@ExcelImport.validationScript@@",
+                "description": "@@ExcelImport.validationScriptDesc@@",
+                "type": "codeeditor",
+                "mode": "java"
             }
         ]
     },
@@ -260,16 +438,38 @@
                 "control_use_regex": "false"
             },
             {
-                "name": "checkExistingDuplicates",
-                "label": "@@ExcelImport.checkExistingDuplicates@@",
-                "description": "@@ExcelImport.checkExistingDuplicatesDesc@@",
-                "type": "checkbox",
-                "value": "",
+                "name": "secondaryFormDefId",
+                "label": "@@ExcelImport.secondaryFormDefId@@",
+                "description": "@@ExcelImport.secondaryFormDefIdDesc@@",
+                "type": "selectbox",
+                "options_ajax": "[CONTEXT_PATH]/web/json/console/app[APP_PATH]/forms/options"
+            },
+            {
+                "name": "secondaryForeignKey",
+                "label": "@@ExcelImport.secondaryForeignKey@@",
+                "description": "@@ExcelImport.secondaryForeignKeyDesc@@",
+                "type": "textfield",
+                "regex_validation": "^[A-Za-z0-9_]*$"
+            },
+            {
+                "name": "postProcessor",
+                "label": "@@ExcelImport.postProcessor@@",
+                "description": "@@ExcelImport.postProcessorDesc@@",
+                "type": "elementselect",
+                "options_ajax": "[CONTEXT_PATH]/web/property/json/getElements?classname=org.joget.plugin.base.ApplicationPlugin",
+                "url": "[CONTEXT_PATH]/web/property/json[APP_PATH]/getPropertyOptions",
+                "default_property_values_url": "[CONTEXT_PATH]/web/property/json[APP_PATH]/getDefaultProperties"
+            },
+            {
+                "name": "postProcessorRunOn",
+                "label": "@@ExcelImport.postProcessorRunOn@@",
+                "description": "@@ExcelImport.postProcessorRunOnDesc@@",
+                "type": "selectbox",
+                "value": "both",
                 "options": [
-                    {
-                        "value": "true",
-                        "label": ""
-                    }
+                    { "value": "create", "label": "@@ExcelImport.postProcessorRunOn.create@@" },
+                    { "value": "update", "label": "@@ExcelImport.postProcessorRunOn.update@@" },
+                    { "value": "both", "label": "@@ExcelImport.postProcessorRunOn.both@@" }
                 ]
             }
         ]
@@ -297,6 +497,19 @@
                 ]
             },
             {
+                "name": "readonlyShowErrors",
+                "label": "@@ExcelImport.readonlyShowErrors@@",
+                "description": "@@ExcelImport.readonlyShowErrorsDesc@@",
+                "type": "checkbox",
+                "value": "",
+                "options": [
+                    {
+                        "value": "true",
+                        "label": ""
+                    }
+                ]
+            },
+            {
                 "name": "previewHeight",
                 "label": "@@ExcelImport.previewHeight@@",
                 "type": "textfield",
@@ -305,8 +518,8 @@
             {
                 "name": "dropzoneText",
                 "label": "@@ExcelImport.dropzoneText@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.dropzoneTextDefault@@"
+                "description": "@@ExcelImport.dropzoneTextDefault@@",
+                "type": "textfield"
             },
             {
                 "name": "fullWidth",
@@ -329,92 +542,170 @@
             {
                 "name": "msgRequired",
                 "label": "@@ExcelImport.msg.required@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.required@@"
+                "description": "@@ExcelImport.err.required@@",
+                "type": "textfield"
             },
             {
                 "name": "msgInvalidData",
                 "label": "@@ExcelImport.msg.invalidData@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.invalidData@@"
+                "description": "@@ExcelImport.err.invalidData@@",
+                "type": "textfield"
             },
             {
                 "name": "msgMissingHeaders",
                 "label": "@@ExcelImport.msg.missingHeaders@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.missingHeaders@@"
+                "description": "@@ExcelImport.err.missingHeaders@@",
+                "type": "textfield"
             },
             {
                 "name": "msgRequiredCell",
                 "label": "@@ExcelImport.msg.requiredCell@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.requiredCell@@"
+                "description": "@@ExcelImport.err.requiredCell@@",
+                "type": "textfield"
             },
             {
                 "name": "msgDuplicate",
                 "label": "@@ExcelImport.msg.duplicate@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.duplicate@@"
+                "description": "@@ExcelImport.err.duplicate@@",
+                "type": "textfield"
             },
             {
                 "name": "msgExistingDuplicate",
                 "label": "@@ExcelImport.msg.existingDuplicate@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.existingDuplicate@@"
+                "description": "@@ExcelImport.err.existingDuplicate@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgRefNotFound",
+                "label": "@@ExcelImport.msg.refNotFound@@",
+                "description": "@@ExcelImport.err.refNotFound@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgRefAmbiguous",
+                "label": "@@ExcelImport.msg.refAmbiguous@@",
+                "description": "@@ExcelImport.err.refAmbiguous@@",
+                "type": "textfield"
             },
             {
                 "name": "msgPattern",
                 "label": "@@ExcelImport.msg.pattern@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.pattern@@"
+                "description": "@@ExcelImport.err.pattern@@",
+                "type": "textfield"
             },
             {
                 "name": "msgRange",
                 "label": "@@ExcelImport.msg.range@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.range@@"
+                "description": "@@ExcelImport.err.range@@",
+                "type": "textfield"
             },
             {
                 "name": "msgNotAllowed",
                 "label": "@@ExcelImport.msg.notAllowed@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.notAllowed@@"
+                "description": "@@ExcelImport.err.notAllowed@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgMinRows",
+                "label": "@@ExcelImport.msg.minRows@@",
+                "description": "@@ExcelImport.err.minRows@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgMaxRows",
+                "label": "@@ExcelImport.msg.maxRows@@",
+                "description": "@@ExcelImport.err.maxRows@@",
+                "type": "textfield"
             },
             {
                 "name": "msgEmptyFile",
                 "label": "@@ExcelImport.msg.emptyFile@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.emptyFile@@"
+                "description": "@@ExcelImport.err.emptyFile@@",
+                "type": "textfield"
             },
             {
                 "name": "msgReadError",
                 "label": "@@ExcelImport.msg.readError@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.readError@@"
+                "description": "@@ExcelImport.err.readError@@",
+                "type": "textfield"
             },
             {
                 "name": "msgFileTooLarge",
                 "label": "@@ExcelImport.msg.fileTooLarge@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.err.fileTooLarge@@"
+                "description": "@@ExcelImport.err.fileTooLarge@@",
+                "type": "textfield"
             },
             {
                 "name": "msgRowsValid",
                 "label": "@@ExcelImport.msg.rowsValid@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.info.rowsValid@@"
+                "description": "@@ExcelImport.info.rowsValid@@",
+                "type": "textfield"
             },
             {
                 "name": "msgParsing",
                 "label": "@@ExcelImport.msg.parsing@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.info.parsing@@"
+                "description": "@@ExcelImport.info.parsing@@",
+                "type": "textfield"
             },
             {
                 "name": "msgRendering",
                 "label": "@@ExcelImport.msg.rendering@@",
-                "type": "textfield",
-                "value": "@@ExcelImport.info.rendering@@"
+                "description": "@@ExcelImport.info.rendering@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgWillImport",
+                "label": "@@ExcelImport.msg.willImport@@",
+                "description": "@@ExcelImport.info.willImport@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgReportButton",
+                "label": "@@ExcelImport.msg.reportButton@@",
+                "description": "@@ExcelImport.report.button@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgReportReason",
+                "label": "@@ExcelImport.msg.reportReason@@",
+                "description": "@@ExcelImport.report.reason@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgScriptRows",
+                "label": "@@ExcelImport.msg.scriptRows@@",
+                "description": "@@ExcelImport.err.scriptRows@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgChipRequired",
+                "label": "@@ExcelImport.msg.chipRequired@@",
+                "description": "@@ExcelImport.chip.required@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgChipInvalid",
+                "label": "@@ExcelImport.msg.chipInvalid@@",
+                "description": "@@ExcelImport.chip.invalid@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgChipDuplicate",
+                "label": "@@ExcelImport.msg.chipDuplicate@@",
+                "description": "@@ExcelImport.chip.duplicate@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgChipIgnored",
+                "label": "@@ExcelImport.msg.chipIgnored@@",
+                "description": "@@ExcelImport.chip.ignored@@",
+                "type": "textfield"
+            },
+            {
+                "name": "msgRowsIgnored",
+                "label": "@@ExcelImport.msg.rowsIgnored@@",
+                "description": "@@ExcelImport.info.rowsIgnored@@",
+                "type": "textfield"
             }
         ]
     }

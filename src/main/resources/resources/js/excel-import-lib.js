@@ -34,6 +34,11 @@
         // Per-header value rules: { type, pattern, min, max, allowed:[...] }.
         this.validation = this.config.validation || {};
         this.caseSensitive = !!this.config.caseSensitive;
+        // Skip-invalid mode: import the valid rows and report the rejected ones instead of blocking
+        // the whole submission. errorReport gates the optional downloadable report (default on).
+        this.skipInvalid = !!this.config.skipInvalid;
+        this.errorReport = this.config.errorReport !== false;
+        this.skippedRows = [];
         this.messages = this.config.messages || {};
         this.container = document.getElementById(this.config.containerId);
         this.hiddenInput = document.querySelector('input.excel-import-input[name="' + this.config.fieldName + '"]');
@@ -43,9 +48,11 @@
         this.fileInput = null;
     }
 
-    ExcelImport.prototype.msg = function (key, a0, a1) {
+    ExcelImport.prototype.msg = function (key, a0, a1, a2) {
         var t = this.messages[key] || key;
-        return t.replace("{0}", a0 == null ? "" : a0).replace("{1}", a1 == null ? "" : a1);
+        return t.replace("{0}", a0 == null ? "" : a0)
+                .replace("{1}", a1 == null ? "" : a1)
+                .replace("{2}", a2 == null ? "" : a2);
     };
 
     /**
@@ -94,7 +101,7 @@
             return;
         }
         this.cacheElements();
-        if (!this.dropzone) {
+        if (!this.dropzone && !this.config.readonly) {
             return;
         }
         this.bindEvents();
@@ -105,10 +112,10 @@
             try {
                 var rows = JSON.parse(existing);
                 if (rows && rows.length) {
-                    // Restore the file bar (name + Retirer) when the file name was carried through,
+                    // Restore the file bar (name + remove) when the file name was carried through,
                     // since the browser cannot repopulate the file input itself.
                     var savedName = this.fileNameInput ? this.fileNameInput.value : "";
-                    if (savedName) {
+                    if (savedName && this.dropzone) {
                         this.showFileBar(savedName);
                     }
                     // Same deferred, chunked path as a fresh import so a large stored data set
@@ -134,6 +141,8 @@
         this.filebar = this.container.querySelector(".excel-import-filebar");
         this.errorBox = this.container.querySelector(".excel-import-error");
         this.summaryBox = this.container.querySelector(".excel-import-summary");
+        this.reportBox = this.container.querySelector(".excel-import-report");
+        this.reportBtn = this.reportBox ? this.reportBox.querySelector(".ei-report-btn") : null;
         this.progressBox = this.container.querySelector(".excel-import-progress");
         this.progressText = this.progressBox ? this.progressBox.querySelector(".ei-progress-text") : null;
         this.progressTrack = this.progressBox ? this.progressBox.querySelector(".ei-progress-track") : null;
@@ -146,6 +155,13 @@
     ExcelImport.prototype.bindEvents = function () {
         var self = this;
 
+        if (this.reportBtn) {
+            this.reportBtn.textContent = this.msg("reportButton");
+            this.reportBtn.addEventListener("click", function () { self.generateReport(); });
+        }
+        if (!this.dropzone) {
+            return;
+        }
         this.dropzone.addEventListener("click", function () {
             self.fileInput.click();
         });
@@ -198,6 +214,8 @@
             this.previewBox.innerHTML = "";
         }
         this.summaryBox.style.display = "none";
+        this.skippedRows = [];
+        this.showReportButton(false);
         this.hideProgress();
         this.hideError();
     };
@@ -348,13 +366,16 @@
     ExcelImport.prototype.process = function (rows, file) {
         var self = this;
         var errors = [];
+        this.skippedRows = [];
+        this.showReportButton(false);
 
         // 0. Type coercion & cleansing (default value, then type coercion), applied in place so the
         // preview, validation and committed JSON all agree. Mirrors ExcelImport.coerce server-side.
         this.coerceRows(rows);
 
         // 1. Header structure.
-        var missing = this.headers.filter(function (h) { return !self.hasHeader(rows[0], h); });
+        var optional = this.config.optionalHeaders || [];
+        var missing = this.headers.filter(function (h) { return optional.indexOf(h) < 0 && !self.hasHeader(rows[0], h); });
         if (missing.length) {
             errors.push(this.msg("missingHeaders", missing.join(", ")));
             this.showError(errors);
@@ -365,9 +386,38 @@
             return;
         }
 
-        var badCells = {};   // rowIndex -> { header: true }
+        var display = null, ignored = 0;
+        if (file && (this.config.ignoreIfEmpty || []).length) {
+            var kept = [];
+            display = [];
+            rows.forEach(function (row) {
+                if (self.isIgnored(row)) {
+                    ignored++;
+                    if (!self.config.hideIgnored) { display.push({ row: row, index: -1 }); }
+                } else {
+                    display.push({ row: row, index: kept.length });
+                    kept.push(row);
+                }
+            });
+            rows = kept;
+        }
+
+        var badCells = {};   // rowIndex -> { header: { label, title } }; header "" = whole row
         var rowBad = {};     // rowIndex -> true (has any required-cell error)
         var rowDup = {};     // rowIndex -> true (duplicate)
+        var rowReasons = {}; // rowIndex -> [reason strings] for the rejected-rows report (skip mode)
+        // Record why a row is rejected (skip-invalid mode). Only rows that actually fail a per-row
+        // check land here; for duplicates only the later occurrence is recorded (the first is kept).
+        function addReason(i, text) {
+            (rowReasons[i] = rowReasons[i] || []).push(text);
+        }
+        function flag(i, header, label, reason) {
+            badCells[i] = badCells[i] || {};
+            var f = badCells[i][header];
+            if (f) { f.title += "\n" + reason; }
+            else { badCells[i][header] = { label: label, title: reason }; }
+            rowBad[i] = true;
+        }
 
         // 2. Required cells across the flagged columns.
         this.requiredColumns.forEach(function (header) {
@@ -376,9 +426,8 @@
                 var v = self.cell(row, header);
                 if (!v || !v.trim()) {
                     badRows.push(i + 1);
-                    badCells[i] = badCells[i] || {};
-                    badCells[i][header] = true;
-                    rowBad[i] = true;
+                    flag(i, header, self.msg("chipRequired"), self.msg("requiredCell", header, i + 1));
+                    addReason(i, self.msg("requiredCell", header, i + 1));
                 }
             });
             if (badRows.length) {
@@ -398,9 +447,9 @@
                 if (!v || !v.trim()) { return; }
                 var err = validateValue(v, rule, self.caseSensitive);
                 if (!err) { return; }
-                badCells[i] = badCells[i] || {};
-                badCells[i][header] = true;
-                rowBad[i] = true;
+                var reason = self.msg(err === "allowed" ? "notAllowed" : err, header, i + 1);
+                flag(i, header, self.msg("chipInvalid"), reason);
+                addReason(i, reason);
                 if (err === "allowed") { allowedBad.push(i + 1); }
                 else if (err === "range") { rangeBad.push(i + 1); }
                 else if (err === "pattern") { patternBad.push(i + 1); }
@@ -423,6 +472,8 @@
                     dupRows.push(i + 1);
                     rowDup[i] = true;
                     rowDup[seen[key]] = true; // also flag the first occurrence
+                    // Only the later occurrence is skipped; the first is kept and imported.
+                    addReason(i, self.msg("duplicate", self.uniqueColumns.join(" + "), i + 1));
                 } else {
                     seen[key] = i;
                 }
@@ -432,12 +483,64 @@
             }
         }
 
+        var scriptErrors = file ? null : this.config.scriptErrors;
+        this.config.scriptErrors = null;
+        var blocking = false;
+        var minRows = this.config.minRows || 0, maxRows = this.config.maxRows || 0;
+        if (minRows > 0 && rows.length < minRows) {
+            errors.push(this.msg("minRows", minRows, rows.length));
+            blocking = true;
+        } else if (maxRows > 0 && rows.length > maxRows) {
+            errors.push(this.msg("maxRows", maxRows, rows.length));
+            blocking = true;
+        }
+        if (scriptErrors) {
+            (scriptErrors.file || []).forEach(function (m) { errors.push(m); blocking = true; });
+            var byMessage = {}, order = [];
+            (scriptErrors.rows || []).forEach(function (e) {
+                var i = e.row;
+                if (i == null || i < 0 || i >= rows.length) { return; }
+                flag(i, e.column || "", self.msg("chipInvalid"), e.message);
+                addReason(i, e.message);
+                if (!byMessage[e.message]) { byMessage[e.message] = []; order.push(e.message); }
+                if (byMessage[e.message].indexOf(i + 1) < 0) { byMessage[e.message].push(i + 1); }
+            });
+            order.forEach(function (m) { errors.push(self.msg("scriptRows", m, byMessage[m].join(", "))); });
+        }
+
         // Always commit the parsed rows -- even when invalid -- so the data round-trips with the
         // submission. This keeps the file/preview from being lost on a validation reload and lets
         // the server-side selfValidate (which mirrors these checks) report the specific errors
         // (missing headers, required cells, duplicates) instead of a generic "required".
         this.commit(rows);
-        if (errors.length) {
+
+        // The rows rejected by a per-row check (all rows carrying a reason). A row flagged only as
+        // the *first* occurrence of a duplicate carries no reason, so it is correctly kept.
+        var skipped = [];
+        for (var s = 0; s < rows.length; s++) {
+            if (rowReasons[s]) {
+                skipped.push({ num: s + 1, row: rows[s], reason: rowReasons[s].join("; ") });
+            }
+        }
+
+        if (this.skipInvalid) {
+            // Skip-invalid mode: invalid rows are dropped server-side rather than blocking the
+            // submit, so any per-row errors are shown as a non-blocking warning, and the summary
+            // reports how many rows will actually be imported.
+            this.skippedRows = skipped;
+            var validCount = rows.length - skipped.length;
+            if (skipped.length || blocking) {
+                this.showError(errors, !blocking);
+            } else {
+                this.hideError();
+            }
+            if (skipped.length) {
+                this.summaryWillImport(validCount, rows.length, skipped.length);
+                this.showReportButton(true);
+            } else {
+                this.summary(rows.length, rows.length);
+            }
+        } else if (errors.length) {
             this.showError(errors);
             // Count the rows that actually failed a per-row check (empty required cell or
             // duplicate) so the summary reflects how many rows are still valid, e.g. "17 / 19".
@@ -451,9 +554,29 @@
             this.summary(rows.length, rows.length);
         }
 
+        if (ignored) { this.summaryIgnored(ignored, rows.length); }
+
         // Render the preview last and asynchronously (chunked for large files) so the summary and
         // any errors are visible immediately while thousands of rows stream into the table.
-        this.renderPreview(rows, badCells, rowDup, rowBad, function () { self.hideProgress(); });
+        this.renderPreview(rows, badCells, rowDup, rowBad, function () { self.hideProgress(); }, display);
+    };
+
+    ExcelImport.prototype.isIgnored = function (row) {
+        var self = this;
+        var isEmpty = function (h) { return !self.cell(row, h).trim(); };
+        var cols = this.config.ignoreIfEmpty;
+        return this.config.ignoreRule === "all" ? cols.every(isEmpty) : cols.some(isEmpty);
+    };
+
+    ExcelImport.prototype.summaryIgnored = function (ignored, total) {
+        var text = this.msg("rowsIgnored", ignored);
+        if (total) {
+            this.summaryBox.textContent += " - " + text;
+        } else {
+            this.summaryBox.className = "excel-import-summary warn";
+            this.summaryBox.textContent = text;
+            this.summaryBox.style.display = "block";
+        }
     };
 
     /**
@@ -504,7 +627,7 @@
      * freeze the UI and a determinate progress bar can advance. `done` runs once the last chunk
      * is in the DOM (or immediately when the preview is hidden via config).
      */
-    ExcelImport.prototype.renderPreview = function (rows, badCells, rowDup, rowBad, done) {
+    ExcelImport.prototype.renderPreview = function (rows, badCells, rowDup, rowBad, done, display) {
         if (!this.previewBox) { if (done) { done(); } return; } // preview hidden via config
         badCells = badCells || {};
         rowDup = rowDup || {};
@@ -517,26 +640,39 @@
         if (this._renderToken) { this._renderToken.cancelled = true; }
         var token = this._renderToken = { cancelled: false };
 
+        display = display || rows.map(function (row, i) { return { row: row, index: i }; });
+        if (!display.length) {
+            this.previewBox.style.display = "none";
+            this.previewBox.innerHTML = "";
+            if (done) { done(); }
+            return;
+        }
+
         var thead = "<tr><th class='excel-import-rownum'>#</th>" +
             headers.map(function (h) { return "<th>" + escapeHtml(h) + "</th>"; }).join("") + "</tr>";
 
         // Markup for a single data row.
-        function rowHtml(i) {
-            var row = rows[i];
-            var cls = rowBad[i] ? "ei-row-bad" : (rowDup[i] ? "ei-row-dup" : "");
+        function rowHtml(pos) {
+            var row = display[pos].row, i = display[pos].index;
+            var isIgnored = i < 0;
+            var cls = isIgnored ? "ei-row-ignored" : rowBad[i] ? "ei-row-bad" : (rowDup[i] ? "ei-row-dup" : "");
+            var flags = badCells[i] || {};
+            var rowChips = rowDup[i] ? chipHtml("dup", { label: self.msg("chipDuplicate"), title: "" }) : "";
+            if (isIgnored) { rowChips = chipHtml("ignored", { label: self.msg("chipIgnored"), title: "" }); }
+            Object.keys(flags).forEach(function (h) {
+                if (headers.indexOf(h) < 0) { rowChips += chipHtml("bad", flags[h]); }
+            });
             var tds = headers.map(function (h, idx) {
-                var cellCls = (badCells[i] && badCells[i][h]) ? " class='ei-cell-bad'" : "";
-                var val = escapeHtml(self.cell(row, h));
-                var chip = "";
-                if (idx === 0 && rowDup[i]) { chip = " <span class='excel-import-chip dup'>doublon</span>"; }
-                if (idx === 0 && rowBad[i]) { chip += " <span class='excel-import-chip bad'>requis</span>"; }
-                return "<td" + cellCls + ">" + val + chip + "</td>";
+                var f = flags[h];
+                var attrs = f ? " class='ei-cell-bad' title='" + escapeHtml(f.title) + "'" : "";
+                var chip = (f ? chipHtml("bad", f) : "") + (idx === 0 ? rowChips : "");
+                return "<td" + attrs + ">" + escapeHtml(self.cell(row, h)) + chip + "</td>";
             }).join("");
-            return "<tr class='" + cls + "'><td class='excel-import-rownum'>" + (i + 1) + "</td>" + tds + "</tr>";
+            return "<tr class='" + cls + "'><td class='excel-import-rownum'>" + (isIgnored ? "&ndash;" : i + 1) + "</td>" + tds + "</tr>";
         }
 
         this.previewBox.style.display = "block";
-        var n = rows.length;
+        var n = display.length;
         var CHUNK = 200;
 
         // Small tables: one synchronous pass (no chunk/progress overhead or flicker).
@@ -577,7 +713,8 @@
         else { setTimeout(step, 0); }
     };
 
-    ExcelImport.prototype.showError = function (errors) {
+    ExcelImport.prototype.showError = function (errors, warn) {
+        if (!this.errorBox) { return; }
         var html = "";
         if (errors.length === 1) {
             html = escapeHtml(errors[0]);
@@ -586,10 +723,48 @@
                 errors.map(function (e) { return "<li>" + escapeHtml(e) + "</li>"; }).join("") + "</ul>";
         }
         this.errorBox.innerHTML = html;
+        // In skip-invalid mode the listed issues are non-blocking (those rows are dropped, the rest
+        // imported), so render them as a warning rather than a blocking error.
+        this.errorBox.className = warn ? "excel-import-error warn" : "excel-import-error";
         this.errorBox.style.display = "block";
     };
 
+    /** Summary for skip-invalid mode: "{valid} / {total} rows will be imported ({skipped} skipped)". */
+    ExcelImport.prototype.summaryWillImport = function (valid, total, skipped) {
+        this.summaryBox.style.display = "block";
+        this.summaryBox.className = "excel-import-summary warn";
+        this.summaryBox.textContent = this.msg("willImport", valid, total, skipped);
+    };
+
+    /** Show/hide the rejected-rows report button (only in skip-invalid mode with the report enabled). */
+    ExcelImport.prototype.showReportButton = function (show) {
+        if (!this.reportBox) { return; }
+        this.reportBox.style.display = (show && this.skipInvalid && this.errorReport) ? "block" : "none";
+    };
+
+    /**
+     * Build and download an .xlsx report of the rejected rows: the original columns plus a trailing
+     * "Reason" column, one row per skipped row. Uses the already-loaded SheetJS (XLSX) so no extra
+     * dependency is needed.
+     */
+    ExcelImport.prototype.generateReport = function () {
+        if (!this.skippedRows || !this.skippedRows.length || typeof XLSX === "undefined") { return; }
+        var self = this;
+        var aoa = [["#"].concat(this.headers, [this.msg("reportReason")])];
+        this.skippedRows.forEach(function (item) {
+            var line = [item.num];
+            self.headers.forEach(function (h) { line.push(self.cell(item.row, h)); });
+            line.push(item.reason);
+            aoa.push(line);
+        });
+        var ws = XLSX.utils.aoa_to_sheet(aoa);
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Rejected");
+        XLSX.writeFile(wb, "rejected-rows.xlsx");
+    };
+
     ExcelImport.prototype.hideError = function () {
+        if (!this.errorBox) { return; }
         this.errorBox.style.display = "none";
         this.errorBox.innerHTML = "";
     };
@@ -747,6 +922,11 @@
         var p = parseDateParts(v);
         if (!p) { return null; }
         return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s);
+    }
+
+    function chipHtml(kind, f) {
+        var title = f.title ? " title='" + escapeHtml(f.title) + "'" : "";
+        return " <span class='excel-import-chip " + kind + "'" + title + ">" + escapeHtml(f.label) + "</span>";
     }
 
     function escapeHtml(s) {
